@@ -1,0 +1,47 @@
+from tubame import Span, Style
+from tubame._render.cells import glyphs
+from tubame._render.cells import wrap as wrap_spans
+from tubame.layout import Proposal
+
+
+def wrap(text: str, p: Proposal) -> tuple[str, ...]:
+    return tuple("".join(g.text for g in row) for row in wrap_spans((Span(text),), p))
+
+
+def test_normalization_sanitization_and_width() -> None:
+    assert wrap("ひ\u3099\x1b", Proposal(2)) == ("び", "?")
+    assert wrap("\u0301abc\n", Proposal(2)) == ("ab", "c", "")
+    assert wrap("界", Proposal(1)) == ("?",)
+    assert wrap("界", Proposal(0)) == ()
+    assert wrap("x\u2028\x00\u200d", Proposal()) == ("x???",)
+    assert list(glyphs("a日·\u0301")) == [("a", 1), ("日", 2), ("·", 1), ("\u0301", 0)]
+
+
+def test_plain_runs_match_explicit_styles_across_wrap_boundaries() -> None:
+    samples = ("", " ", "abcd", "\n", "ab\ncd\n", "\u0301e", "日🙂", "x\x00\x1b\x7f")
+    for a in samples:
+        for b in samples:
+            for width in (None, 0, 1, 2, 4):
+                for height in (None, 0, 1, 2):
+                    p = Proposal(width, height)
+                    plain = wrap_spans((Span(a), Span(b)), p)
+                    explicit = wrap_spans((Span(a, Style()), Span(b, Style())), p)
+                    assert plain == explicit, (a, b, p)
+
+
+def test_combining_mark_replaces_only_the_last_shared_base() -> None:
+    link = "https://example.org"
+    accent = Span("\u0301", Style(bold=True), link)
+    lines = wrap_spans((Span("ee"), accent, Span("e")), Proposal(2))
+    assert tuple(g.text for g in lines[0]) == ("e", "é")
+    assert lines[0][1].style == Style() and lines[0][1].link is None
+    assert lines[1][0].text == "e"
+    assert wrap("ee", Proposal(2)) == ("ee",)
+
+
+def test_clipped_ascii_with_controls_and_unicode_scratch_limit() -> None:
+    spans = (Span("x"), Span("a\tb" + "z" * 10000))
+    lines = wrap_spans(spans, Proposal(3, 1))
+    assert "".join(g.text for g in lines[0]) == "xa?"
+    distinct = "".join(chr(0x4E00 + i) for i in range(160))
+    assert wrap(distinct * 2, Proposal(320)) == (distinct, distinct)

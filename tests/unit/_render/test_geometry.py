@@ -1,0 +1,78 @@
+from tubame import Span
+from tubame._render.geometry import Group, Scroll, Spacer, Text, Tree, Window, solve
+from tubame.layout import Child, Plan, Proposal, Size, Slot, Stack
+
+
+def test_cache_is_local_and_proposal_sensitive() -> None:
+    calls: list[Proposal] = []
+
+    def counted(p: Proposal, children: tuple[Child, ...]) -> Plan:
+        calls.append(p)
+        return Plan(children[0].measure(p), (Slot(0, 0, p),))
+
+    def repeated(p: Proposal, children: tuple[Child, ...]) -> Plan:
+        children[0].measure(Proposal(1))
+        children[0].measure(p)
+        return Plan(children[0].measure(p), (Slot(0, 0, p),))
+
+    tree = Group(repeated, (Group(counted, (Text((Span("ab"),)),)),))
+    for _ in range(2):
+        assert solve(tree, Proposal(2)).plan.size == Size(2, 1)
+    assert calls == [Proposal(1), Proposal(2)] * 2
+
+
+def test_full_measurement_when_slice_cannot_determine_extent() -> None:
+    def line(value: str) -> Text:
+        return Text((Span(value),))
+
+    def check(values: tuple[str, ...], width: int, expected: int) -> None:
+        stack = Stack("y")
+        rows = tuple(map(line, values))
+        full = Tree(Group(stack, rows), (2,))
+        last = Tree(Group(stack, rows[1:]), (1,))
+        root = Scroll(last, 2, 0, True, window=Window(1, lambda: full))
+        box = solve(root, Proposal(width))
+        assert box.children[0].first_child == expected
+        assert box.plan.size.width == width
+        assert solve(root, Proposal()).children[0].first_child == 0
+
+    check(("long", "ab", "c"), 4, 0)
+    check(("long", "abcd", "c"), 4, 1)
+
+
+def test_empty_predecessor_requires_more_rows() -> None:
+    rows = (Text((Span("a"),)), Spacer(), Text((Span("b"),)))
+    stack = Stack("y")
+    all_rows = Tree(Group(stack, rows), (2,))
+    last = Tree(Group(stack, rows[1:]), (1,))
+    box = solve(Scroll(last, 2, 0, True, window=Window(1, lambda: all_rows)), Proposal(1))
+    assert box.children[0].first_child == 0
+    assert len(box.children[0].children) == 3
+
+
+def test_focused_row_that_shrinks_under_its_final_offer() -> None:
+    def shrink(p: Proposal, children: tuple[Child, ...]) -> Plan:
+        return Plan(Size(1, 4 if p.height is None else 0), ())
+
+    rows = (Text((Span("a"),)), Text((Span("b"),)), Group(shrink, ()))
+    stack = Stack("y")
+    full = Tree(Group(stack, rows), (2,))
+    last = Tree(Group(stack, rows[1:]), (1,))
+    box = solve(Scroll(last, 2, 0, True, window=Window(1, lambda: full)), Proposal(1))
+    assert box.children[0].first_child == 0
+    assert box.plan.slots[0].y == 0
+
+
+def test_repeated_intrinsic_offers_share_opaque_child_measurements() -> None:
+    offers: list[Proposal] = []
+
+    def hidden(p: Proposal, children: tuple[Child, ...]) -> Plan:
+        offers.append(p)
+        width = 7 if p.height is None else 13
+        return Plan(Size(width if p.width is None else min(p.width, width), 1), ())
+
+    child = Group(Stack("y"), (Group(hidden, ()),))
+    root = Group(Stack("x"), (Scroll(Tree(child), 3, 0, True), Text((Span("|"),))))
+    box = solve(root, Proposal(40), fit_height=8)
+    assert box.plan.slots[1].x == 13
+    assert offers.count(Proposal()) == offers.count(Proposal(None, 1)) == 1

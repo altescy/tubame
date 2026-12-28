@@ -1,0 +1,101 @@
+from tubame._events import Emit
+from tubame.view.routing import Routes, Run, KeyPaths, Reply
+from typing import assert_never
+
+from tubame import RichText,Code,Link,Markdown,LogView,Subscription, every, cancel, Pressable, PressableRows, Text, Checkbox, TextArea, Column, Key,Mouse,ScrollView,Grid, Color, Palette, Style, Span, Theme, Panel, App, Button, Child, Command, Done, Group, Layout, Plan, Proposal, Size, Slot, TextField, Transition, View, task
+
+
+def view(model: int) -> View[str]:
+    return Button("ok", "OK", on_press=str(model))
+
+
+def narrow(model: int, msg: int) -> Transition[int, str]:
+    return Done(model + msg)
+
+
+def wrong_child() -> View[str]:
+    return Button("bad", "Bad", on_press=1)  # expect reportReturnType
+
+
+def wrong_command(cmd: Command[int]) -> Command[str]:
+    return cmd  # expect reportReturnType
+
+
+def wrong_input(value: int) -> str:
+    return str(value)
+
+
+def wrong_layout(p: Proposal, children: tuple[Child, ...]) -> Size:
+    return Size(0, 0)
+
+
+def incomplete(msg: int | str) -> None:
+    if isinstance(msg, str):
+        return
+    assert_never(msg)  # expect reportArgumentType
+
+
+async def job() -> str:
+    return "completed"
+
+
+def wrong_map(command: Command[str]) -> Command[str]:
+    return command.map(wrong_input)  # expect reportArgumentType
+
+
+def wrong_panel() -> View[int]:
+    return Panel(view(1).bold().foreground(Color.red))  # expect reportReturnType
+
+
+wrong_style = Style(foreground="red")  # expect reportArgumentType
+wrong_theme = Theme(primary=Palette.primary)  # expect reportArgumentType
+wrong_span = Span("text", Color.green)  # expect reportArgumentType
+app = App[int, str](initial=1, view=view, update=narrow)  # expect reportArgumentType
+field = TextField("q", "", on_change=wrong_input)  # expect reportArgumentType
+bad: Layout = wrong_layout  # expect reportAssignmentType
+group = Group(wrong_layout, view(1))  # expect reportArgumentType
+slot = Slot(0, 0, Size(1, 1))  # expect reportArgumentType
+plan = Plan(Size(1, 1), ())
+plan.size = Size(2, 2)  # expect reportAttributeAccessIssue
+work = task(job())  # expect reportArgumentType reportUnknownVariableType
+
+invalid_alignment = view(1).frame(alignment="center")  # expect reportArgumentType
+invalid_columns = Grid(view(1), columns="auto")  # expect reportArgumentType
+
+bad_key = Key(7)  # expect reportArgumentType
+bad_mouse = Mouse("x", 0)  # expect reportArgumentType
+bad_binding = view(1).bind("q", 1)  # expect reportArgumentType
+bad_scroll = ScrollView(view(1), height="4")  # expect reportArgumentType
+def wrong_binding() -> View[str]:
+    return view(1).bind(Key("q"), 2)  # expect reportReturnType
+
+nested = Pressable("outer",view(1),on_press=True)  # expect reportArgumentType
+wrong_area = TextArea("note","",on_change=wrong_input)  # expect reportArgumentType
+wrong_column = Column[int]("Cell",view)  # expect reportArgumentType
+def wrong_checkbox() -> View[str]:
+    return Checkbox("x","X",True,on_change=bool)  # expect reportReturnType
+
+def wrong_subscription() -> Subscription[str]:
+    return every("events",1,42)  # expect reportReturnType
+
+wrong_cancel = cancel(3)  # expect reportArgumentType
+wrong_task_key = task(job,key=4)  # expect reportArgumentType
+wrong_timer = every("tick","soon",1)  # expect reportArgumentType
+wrong_sources = App[int,str](initial=0,view=view,update=lambda n,_:Done(n),subscriptions=lambda _: (every("s",1,2),))  # expect reportArgumentType
+
+bad_rich = RichText(1)  # expect reportArgumentType
+bad_link = Link("x",42)  # expect reportArgumentType
+bad_lexer = Code("x",highlighter=lambda s:s)  # expect reportArgumentType
+bad_parser = Markdown("x",parser=lambda s:view(0))  # expect reportArgumentType
+bad_log = LogView([view(1)])  # expect reportArgumentType
+
+
+def wrong_route(routes: Routes[int]) -> Routes[str]:
+    return routes  # expect reportReturnType
+
+
+def wrong_indexed_handler(paths: KeyPaths) -> Run[int]:
+    return Run(paths, lambda i, e, c: Reply(Emit(str(i))))  # expect reportReturnType
+
+bad_row_body = PressableRows((1,), key=str, content=lambda n,active:view(n), on_press=str)  # expect reportArgumentType
+bad_row_key = PressableRows((1,), key=lambda n:n, content=lambda n,active:Text(str(n)), on_press=str)  # expect reportArgumentType

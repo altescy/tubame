@@ -1,0 +1,7 @@
+INFO service ready
+INFO listener active
+WARN queue above threshold
+INFO processing request
+ERROR request timed out
+INFO retry scheduled
+INFO retry succeeded

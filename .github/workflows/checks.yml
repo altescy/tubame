@@ -1,0 +1,73 @@
+name: Checks
+on: [push, pull_request]
+permissions:
+  contents: read
+
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+        python: ["3.13", "3.14"]
+    runs-on: ${{ matrix.os }}
+    env:
+      UV_PYTHON: ${{ matrix.python }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: astral-sh/setup-uv@v6
+      - name: Install the interpreter and test tools
+        run: |
+          uv python install "$UV_PYTHON"
+          uv sync --frozen
+          if ! command -v tmux >/dev/null; then
+            if [ "$RUNNER_OS" = "macOS" ]; then
+              brew install tmux
+            else
+              sudo apt-get update
+              sudo apt-get install -y tmux
+            fi
+          fi
+      - name: Check the maintained tree
+        run: |
+          uv run --frozen ruff format --check src tests examples benchmarks
+          uv run --frozen ruff check src tests examples benchmarks
+          uv run --frozen pyright
+          uv run --frozen pytest -q -rs
+      - name: Check the installed wheel outside the checkout
+        run: |
+          uv build
+          work=$(mktemp -d)
+          uv venv "$work/env"
+          uv pip install --no-deps --python "$work/env/bin/python" dist/*.whl
+          cp examples/counter.py examples/dashboard.py examples/outline.py examples/csv_viewer.py examples/monitor.py examples/log_watch.py "$work"
+          cd "$work"
+          env/bin/python - <<'PY'
+          from importlib.metadata import requires
+          from pathlib import Path
+          import tubame
+          from counter import Model, app
+          from log_watch import application as log_app
+          from monitor import application as monitor_app
+          from outline import application
+          from csv_viewer import application as csv_app
+          from dashboard import DARK, Model as Dashboard, Reading, update, view
+
+          assert monitor_app(Path(".")).subscriptions is not None
+          assert log_app(Path("app.log")).subscriptions is not None
+          assert tubame.RichText("OK").plain == "OK"
+          assert not requires("tubame")
+          assert csv_app(["Name", "Ada"]).start().focus == ("filter",)
+          index = application("# Example")
+          assert index.start().hit_test(tubame.Size(80,24),1,1)==("query",)
+          assert Path(tubame.__file__).with_name("py.typed").is_file()
+          state = app.start()
+          for key in ("\r", "\t"):
+              state, _ = app.key(state, key)
+          assert app.key(state, "\r") == tubame.Done(Model(1))
+          model = Dashboard(Path("."), Reading(10, 4, 6, 0, 0, (), "12:00:00"))
+          dash = tubame.App(initial=model, view=view, update=update, theme=DARK)
+          assert dash.start().cells(tubame.Size(80, 24))[0][0].style.bold
+          PY
+          echo '{"typeCheckingMode":"strict","include":["counter.py","dashboard.py","outline.py","csv_viewer.py","monitor.py","log_watch.py"]}' > pyrightconfig.json
+          "$GITHUB_WORKSPACE/.venv/bin/pyright" --pythonpath "$work/env/bin/python" -p .
