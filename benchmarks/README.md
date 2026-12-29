@@ -1,8 +1,7 @@
 # Benchmarking Tubame
 
 Run from the checkout root with the locked Python environment. These developer
-tools use the standard library and the local Tubame installation. They do
-not open a terminal or read user data.
+tools use the standard library and the local Tubame installation. The terminal probes open private sessions. Workloads use synthetic data.
 
 ```sh
 uv sync --frozen
@@ -18,7 +17,113 @@ Use fresh output paths on every run. Local `.benchmarks/` files are ignored.
 Keep the machine idle, power mode stable and interpreter identical. Repeat
 each variant in separate processes, alternating order to check drift. Compare
 changes against both within-run MAD and variation across runs. CI runs
-[contract tests](../tests/integration/test_benchmarks.py) without speed limits.
+[contract tests](../tests/benchmarks/test_benchmarks.py) without speed limits.
+
+## Live interaction regression checks
+
+Use `replay` for user actions. `session.scroll` measures two table draws
+with a focus change. It skips pointer routing, queueing and ANSI generation.
+A fast result there can coexist with a slow wheel handler.
+
+```sh
+export PYTHONHASHSEED=0
+uv run --frozen python -m benchmarks replay wheel files burst keyboard typing --samples 20
+uv run --frozen python -m benchmarks replay --samples 20 --memory --output .benchmarks/base.json
+# Change the package or Review, keeping the benchmark code fixed.
+uv run --frozen python -m benchmarks replay --samples 20 --memory --output .benchmarks/head.json
+uv run --frozen python -m benchmarks compare-replay .benchmarks/base.json .benchmarks/head.json
+```
+
+The default fixture has 1,000 files with five hunks each. File names
+contain wide characters. The first patch per file has 512 lines including
+wrapped text; the other four have 20 each. Text tuples are shared. No Git
+scan or progress file is involved. `--items` means files and must be at
+least `height + 24`. Minimum size is 64×16. Below 88 columns Review hides
+the file list, so its three scenarios are omitted.
+
+| Trace | Buffered operations |
+| --- | --- |
+| `wheel`, `files` | One wheel step on the patch or the file list. |
+| `burst`, `reverse` | 30 steps down, or 20 down and 10 up. |
+| `select`, `click` | Click a visible file directly or after six wheel steps. |
+| `keyboard`, `typing` | Eight `j` keys, or open search and type `module0`. |
+| `paste`, `modal` | Open search and paste 768 characters, or open and close help. |
+| `resize` | Alternate two viewport sizes four times with a full redraw. |
+| `workflow` | Scroll down and back, advance, search, accept, resize and open and close help. |
+| `stream` | A separate progress application receives 30 async deliveries. |
+
+One warm-up precedes independent sessions. The end-of-input sentinel
+releases its exception traceback after each replay. Older harnesses could
+retain a finished session until cyclic GC, inflating later tail latencies.
+Use the same harness on both checkouts; leave the interpreter GC settings
+unchanged. Input is already decoded and
+queued before the first draw. Timing starts after the initial frame and
+ends when the last draw has produced UTF-8 ANSI output. The driver, view
+updates, live layout, hit tests, frame differences and encoding all run.
+`first` is time to the first draw. `drain` is total time through the last
+draw. `frame` measures intervals between draws, including input handling.
+A draw can consume multiple events or emit zero bytes. These intervals
+describe uninterrupted work under load. They exclude terminal transport,
+device delays, startup, cleanup and time between human inputs.
+
+Schema 2 stores every interval in nanoseconds, event and byte counts,
+package and Review fingerprints and summaries. Each distribution includes
+median, MAD, maximum and nearest-rank p95/p99 with at least 20/100 observations
+respectively. Pooled frames in one trace can be correlated. The slow fraction
+counts intervals over 16 ms. `--memory` traces a separate session including
+initial rendering, excluding fixture construction. `compare-replay` computes
+changes from raw samples on compatible hosts. A median drain increase of
+at least 0.5 ms and three times the larger MAD earns `watch` at 10%, `warn`
+at 20% or `repeat` at 30%. Inspect p95 changes, draw counts and bytes too.
+Repeat suspicious results in reverse order on an idle host.
+
+### Initial targets at 120×40 with 1,000 files
+
+| Measure | Median | p95 |
+| --- | ---: | ---: |
+| Keyboard movement per draw | 5 ms | 10 ms |
+| File selection, wheel or search input per draw | 8 ms | 16 ms |
+| Modal transition per draw | 16 ms | 33 ms |
+| Resize per draw | 33 ms | 50 ms |
+| Entire 30-step downward burst | 50 ms | 100 ms |
+
+`review` flags a missed target. `median only` means too few observations
+for the tail. These targets guide investigation. Correctness tests enforce
+bounded projection, cache reuse, event ordering and final screen contents
+without speed thresholds.
+
+### Long sessions and terminal probes
+
+```sh
+uv run --frozen python -m benchmarks soak --steps 2000 --output .benchmarks/soak.json
+uv run --frozen python -m benchmarks terminal pty --samples 5
+uv run --frozen python -m benchmarks terminal tmux --samples 5
+```
+
+`soak` walks one live lazy stack (default one million items), reversing
+at boundaries. Schema 4 records cumulative builder calls, cache entries,
+live traced bytes after collection and peak bytes. Tracing starts after
+the first draw. Look for sustained growth after warm-up. Counters and
+checkpoint records themselves use memory. Run without tracing for latency.
+
+The terminal probes start a separate million-row app at 120×40. After a
+ready frame they send 30 SGR wheel steps. The last visible row must reach
+the expected marker. Schema 3 records observed completion times. PTY also
+records first-byte latency, output bytes and frame terminators. tmux includes
+the cost of sending keys and capturing the pane with subprocesses. Neither
+measures physical display latency. Run these probes only on POSIX with
+a private PTY available; the tmux variant needs the executable.
+
+### Automation
+
+The [performance workflow](../.github/workflows/performance.yml) runs a
+candidate and a compatible PR base with the candidate harness on the same
+Linux runner. A base predating Review gets a candidate-only report. The
+weekly and manual jobs also collect 100 traces per case at 80×24, 120×40,
+160×50 and 240×80, plus memory checkpoints and terminal probes. Download
+the per-interpreter artifacts from Actions (up to 90 days). Keep the commit
+and environment metadata with results. Cross-runner trends are exploratory.
+Timing changes are advisory; a broken benchmark still fails the job.
 
 ## Workloads
 
@@ -27,7 +132,7 @@ Select cases by name. Width and height default to 80 and 24 cells (minimum
 
 ```sh
 for n in 100 1000; do
-  uv run --frozen python -m benchmarks run render.list render.table render.tree render.log input.tab \
+  uv run --frozen python -m benchmarks run render.list render.table render.tree build.log render.log input.tab \
     --items "$n" --samples 5 --memory --output ".benchmarks/rows-$n.json"
 done
 uv run --frozen python -m benchmarks run diff.equal diff.sparse diff.dense --width 160 --height 48
@@ -41,14 +146,14 @@ uv run --frozen python -m benchmarks run diff.equal diff.sparse diff.dense --wid
 | `content.*` | Parse or highlight `items` snippets, construct the view and snapshot it. |
 | `diff.*` | Compare two prepared frames and encode UTF-8 output. Sparse changes one cell; dense changes one cell per row. |
 | `inline.cycle` | Write a grow/shrink/regrow sequence to a memory sink and leave the screen. |
-| `build.list` | Construct a view for `items` records. |
+| `build.list`, `build.log` | Construct a view for `items` existing records, including the log width index. |
 | `render.list`, `render.table`, `render.tree`, `render.log` | Snapshot a prepared collection of `items` records with focus or scroll at the end. |
 | `input.hit`, `input.tab` | Hit-test the list or route one Tab starting at the last item. |
 | `input.decode` | Decode `items` groups of three events from a single byte buffer. |
 | `fresh.*`, `session.*` | Draw a pair of table frames with independent snapshots or the live renderer. |
 | `events.*` | Start an event loop, deliver `items` stream messages through the driver and shut down. The render variant takes snapshots on draw. |
 
-These cases isolate framework work. Terminal transport, emulator painting
+These microbenchmarks isolate framework work. Terminal transport, emulator painting
 and real input latency require separate measurements. The suite imports
 internal modules to exercise specific phases. Keep those imports in
 [cases.py](cases.py) and each operation repeatable from equivalent inputs.

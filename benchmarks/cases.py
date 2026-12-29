@@ -29,7 +29,6 @@ from tubame import (
     Style,
     Table,
     Text,
-    Theme,
     Tree,
     TreeNode,
     View,
@@ -37,12 +36,13 @@ from tubame import (
     none,
     stream,
 )
+from tubame._app import Renderer, state_key
 from tubame._render.cells import wrap
 from tubame._render.geometry import solve
 from tubame._runtime import drive
 from tubame._terminal.input import Decoder
 from tubame._terminal.screen import Alternate, Screen
-from tubame.app import Renderer
+from tubame._view.core import project
 
 type Operation = Callable[[], object]
 
@@ -69,6 +69,7 @@ CASES = {
     "render.list": "Render the last focused list item",
     "render.table": "Render a three-column table at its last row",
     "render.tree": "Render an expanded tree at its last leaf",
+    "build.log": "Construct a log view from existing records",
     "render.log": "Wrap and paint the tail of a log",
     "input.hit": "Hit-test a visible list row with the last item focused",
     "input.decode": "Decode one UTF-8 character, arrow and SGR press per item",
@@ -172,8 +173,10 @@ def _collection(name: str, config: Config) -> Operation:
 
     if name == "build.list":
         return build
-    if name == "render.log":
+    if name in ("build.log", "render.log"):
         logs = tuple(f"{label(i)}: processing 日本語 and ASCII" for i in items)
+        if name == "build.log":
+            return lambda: LogView(logs, height=size.height)
         state = _state(LogView(logs, height=size.height))
     else:
         if name == "render.table":
@@ -200,7 +203,7 @@ def _collection(name: str, config: Config) -> Operation:
         return lambda: state.hit_test(size, 0, 0)
     if name == "input.tab":
         key = Key("\t")
-        return lambda: state.dispatch(key)
+        return lambda: state_key(state, key)
     return lambda: state.cells(size, fill=True)
 
 
@@ -209,7 +212,7 @@ def _updates(config: Config, scenario: str, cached: bool) -> Operation:
     items = tuple(range(config.items))
     last = items[-1]
     mode = FullScreen()
-    renderer = Renderer(Theme())
+    renderer = Renderer()
 
     def build(changed: bool) -> State[int, int]:
         def name(i: int) -> View[Never]:
@@ -234,7 +237,7 @@ def _updates(config: Config, scenario: str, cached: bool) -> Operation:
     def draw(state: State[int, int], extent: Size) -> Frame:
         if not cached:
             return state.cells(extent, fill=True)
-        session = Renderer(Theme()) if scenario == "cold" else renderer
+        session = Renderer() if scenario == "cold" else renderer
         return session.render(state, mode, extent.width, extent.height)[1]
 
     def pair() -> Frame:
@@ -260,7 +263,7 @@ def prepare(name: str, config: Config) -> Operation:
     if name.endswith(".grid"):
         grid = _grid(size)
         if name == "layout.grid":
-            root = grid.project(None).root
+            root = project(grid, None).root
             bounds = Proposal(size.width, size.height)
             return lambda: solve(root, bounds)
         state = _state(grid)

@@ -1,11 +1,12 @@
 """Immutable presentation values shared by views, snapshots and output encoders."""
 
-from .color import Color, ColorDepth, Paint, Palette, Theme
-from .core import Border, Cell, Frame, ResolvedStyle, Row, Span, Style
-from .rich import RichText
+from ._color import Border, Color, ColorDepth, Paint, Palette, Symbols, Theme
+from ._core import ButtonVariant, Cell, Frame, ResolvedStyle, Row, Span, Style
+from ._rich import RichText
 
 __all__ = [
     "Border",
+    "ButtonVariant",
     "Cell",
     "Color",
     "ColorDepth",
@@ -17,5 +18,6 @@ __all__ = [
     "Row",
     "Span",
     "Style",
+    "Symbols",
     "Theme",
 ]

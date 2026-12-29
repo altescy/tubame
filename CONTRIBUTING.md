@@ -7,11 +7,11 @@ examples, test names and documentation. Use literal non-English text when the
 text itself is test data, such as a wide glyph or combining sequence. Working
 records in `reports/` and `research_notes/` are exempt from the language rule.
 
-Use the [v0.8 specification](docs/specification.md) for observable behavior.
-For a change to that contract, document the previous behavior, the proposed
-behavior, compatibility implications and a test that distinguishes them.
-Update the specification, examples and tests with the change. An experimental
-example alone does not establish a public contract.
+Use the [v0.25 specification](docs/specification.md) for observable behavior.
+During pre-release development, prefer a coherent API over backward
+compatibility. Remove redundant paths when improving a contract. Update
+the specification, application examples, tests and [API guide](docs/api.md)
+together. Include a test that distinguishes the intended behavior.
 
 ## Code conventions
 
@@ -44,18 +44,29 @@ Use `uv sync --frozen` to prepare the locked environment. Install tmux for emula
 The following checks run against the maintained tree. See the
 [module ownership guide](docs/implementation.md#module-ownership) before
 adding files. Mirror package paths in `tests/unit/` and put cross-module
-workflows in `tests/integration/`.
+framework workflows in `tests/integration/{application,components,rendering,terminal}/`.
+Keep test drivers under `terminal/apps/`. Use `tests/examples/<name>/` for
+application-specific behavior including terminal tests, `tests/contracts/`
+for public/type/dependency contracts and `tests/benchmarks/` for benchmark
+tooling. Use [Pilot](docs/api.md#test-an-application-without-a-terminal) for
+headless application scenarios. Shared helpers live in `tests/support/`. Mark terminal tests with
+`terminal` and emulator tests with both `terminal` and `tmux`. Use
+`uv run pytest -m "not terminal"` for a fast pass. Run the full suite before
+shipping. Each [example](examples/README.md) needs a README and a
+`python -m examples.<name>` entry point.
 
 ```sh
-uv run --frozen ruff format --check src tests examples benchmarks
-uv run --frozen ruff check src tests examples benchmarks
+uv run --frozen ruff format --check src tests examples benchmarks tools
+uv run --frozen ruff check src tests examples benchmarks tools
 uv run --frozen pyright
+uv run --frozen pyright --verifytypes tubame
+uv lock --check
 uv run --frozen pytest -q
 uv build
 ```
 
 Set Pyright's `pythonVersion` to `3.13`, `typeCheckingMode` to `strict` and
-`include` to `src`, `tests`, `examples` and `benchmarks`. Keep intentionally invalid Python
+`include` to `src`, `tests`, `examples`, `benchmarks` and `tools`. Keep intentionally invalid Python
 programs in text fixtures and check them separately. Use the same interpreter
 and locked tools in CI. Test the built wheel in a fresh environment with no
 third-party runtime libraries and from outside the checkout.
@@ -63,6 +74,8 @@ third-party runtime libraries and from outside the checkout.
 For performance work, follow the [benchmark guide](benchmarks/README.md).
 Capture a baseline before changing the implementation. Keep wall-clock
 thresholds out of correctness tests.
+
+Before tagging a candidate, follow the [release checks](docs/release.md).
 
 ## Test conventions
 

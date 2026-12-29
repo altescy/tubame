@@ -3,7 +3,8 @@
 from tubame import Alignment, Child, FlexibleText, Group, Plan, Pressable, Proposal, Size, Slot, Span, Style, Text
 from tubame._render import geometry as geo
 from tubame._render.reuse import MAX_ENTRIES, MAX_UNITS, Measurements
-from tubame.layout.bounds import Bounds, FrameLayout
+from tubame._view.core import project
+from tubame.layout._bounds import Bounds, FrameLayout
 
 
 def test_same_path_needs_equal_content_and_exact_proposal() -> None:
@@ -11,7 +12,7 @@ def test_same_path_needs_equal_content_and_exact_proposal() -> None:
 
     def draw(pass_: Measurements, span: Span, p: Proposal = default, focus: bool = False) -> geo.Box:
         view = Pressable("id", Text(span), on_press=1)
-        tree = view.project(("id",) if focus else None)
+        tree = project(view, ("id",) if focus else None)
         return geo.solve(tree.root, p, reuse=pass_.measure)
 
     original = Span("hello", link="https://example.org/a")
@@ -41,10 +42,10 @@ def test_opaque_callbacks_bypass_equality() -> None:
     for _ in range(2):
         for body in (
             Group(Opaque(), Text("unused")),
-            FlexibleText(lambda n: (Span(str(n)),), 2),
+            FlexibleText(lambda n: (Span(str(n)),), natural_width=2),
             Text("callback").padding(),
         ):
-            root = Pressable("p", body, on_press=0).project(None).root
+            root = project(Pressable("p", body, on_press=0), None).root
             geo.solve(root, Proposal(20), reuse=passes.measure)
         assert not passes.current
 
@@ -53,7 +54,7 @@ def test_cache_bounds_and_large_text_bypass() -> None:
     measurements = Measurements({})
 
     def draw(name: str, value: str) -> None:
-        root = Pressable(name, Text(value), on_press=0).project(None).root
+        root = project(Pressable(name, Text(value), on_press=0), None).root
         geo.solve(root, Proposal(4, 1), reuse=measurements.measure)
 
     draw("huge", "x" * MAX_UNITS)
@@ -70,7 +71,7 @@ def test_reject_text_subclasses_before_equality() -> None:
             return True
 
     passes = Measurements({})
-    root = Pressable("p", Text(Misleading("unsafe")), on_press=0).project(None).root
+    root = project(Pressable("p", Text(Misleading("unsafe")), on_press=0), None).root
     geo.solve(root, Proposal(8), reuse=passes.measure)
     assert not passes.current
 
@@ -81,7 +82,7 @@ def test_subclassed_frame_bounds_are_opaque() -> None:
             return 1
 
     custom = FrameLayout(Offset(), Bounds(), Alignment.top_leading)
-    root = Pressable("q", Group(custom, Text("a")), on_press=1).project(None).root
+    root = project(Pressable("q", Group(custom, Text("a")), on_press=1), None).root
     measurements = Measurements({})
     geo.solve(root, Proposal(8), reuse=measurements.measure)
     assert not measurements.current

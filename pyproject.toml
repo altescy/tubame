@@ -2,12 +2,15 @@
 name = "tubame"
 version = "0.7.0"
 description = "Typed functional terminal interfaces for inline and full-screen applications"
-readme = "README.md"
+readme = "docs/package.md"
 authors = [
     { name = "altescy", email = "me@altescy.jp" }
 ]
 requires-python = ">=3.13"
 dependencies = []
+
+[project.urls]
+Repository = "https://github.com/altescy/tubame"
 
 [build-system]
 requires = ["uv_build>=0.14.0,<0.15.0"]
@@ -23,11 +26,12 @@ dev = [
 [tool.pyright]
 pythonVersion = "3.13"
 typeCheckingMode = "strict"
-include = ["src", "tests", "examples", "benchmarks"]
+include = ["src", "tests", "examples", "benchmarks", "tools"]
 venvPath = "."
 venv = ".venv"
 
 [tool.pytest.ini_options]
+markers = ["terminal: requires a pseudo-terminal or emulator", "tmux: uses an isolated tmux server"]
 testpaths = ["tests"]
 pythonpath = ["."]
 addopts = "--import-mode=importlib"

@@ -19,6 +19,7 @@ jobs:
       - name: Install the interpreter and test tools
         run: |
           uv python install "$UV_PYTHON"
+          uv lock --check
           uv sync --frozen
           if ! command -v tmux >/dev/null; then
             if [ "$RUNNER_OS" = "macOS" ]; then
@@ -30,44 +31,76 @@ jobs:
           fi
       - name: Check the maintained tree
         run: |
-          uv run --frozen ruff format --check src tests examples benchmarks
-          uv run --frozen ruff check src tests examples benchmarks
+          uv run --frozen ruff format --check src tests examples benchmarks tools
+          uv run --frozen ruff check src tests examples benchmarks tools
           uv run --frozen pyright
           uv run --frozen pytest -q -rs
       - name: Check the installed wheel outside the checkout
         run: |
-          uv build
           work=$(mktemp -d)
+          trap 'rm -rf "$work"' EXIT
+          uv build --out-dir "$work/dist"
+          uv run --frozen python tools/check_dist.py "$work/dist" --local
           uv venv "$work/env"
-          uv pip install --no-deps --python "$work/env/bin/python" dist/*.whl
-          cp examples/counter.py examples/dashboard.py examples/outline.py examples/csv_viewer.py examples/monitor.py examples/log_watch.py "$work"
+          uv pip install --no-deps --python "$work/env/bin/python" "$work"/dist/*.whl
+          "$work/env/bin/python" "$work/tutorial/check_counter.py"
+          cp -R examples "$work/"
+          awk '/^```python$/ {code=1; next} /^```$/ {code=0; next} code' docs/api.md > "$work/guide.py"
+          test -s "$work/guide.py"
+          cat >> "$work/guide.py" <<'PY'
+
+          from typing import assert_type
+          from tubame import Command, Grid, Group, HStack, ZStack, batch
+          from tubame.layout import Stack
+          assert_type(VStack(), View[Never])
+          assert_type(HStack(), View[Never])
+          assert_type(ZStack(), View[Never])
+          assert_type(Grid(), View[Never])
+          assert_type(Group(Stack("y")), View[Never])
+          assert_type(batch(), Command[Never])
+          PY
           cd "$work"
+          env/bin/python guide.py
           env/bin/python - <<'PY'
           from importlib.metadata import requires
           from pathlib import Path
           import tubame
-          from counter import Model, app
-          from log_watch import application as log_app
-          from monitor import application as monitor_app
-          from outline import application
-          from csv_viewer import application as csv_app
-          from dashboard import DARK, Model as Dashboard, Reading, update, view
+          from examples.counter.main import Model, app
+          from examples.gallery.main import application as gallery, PAGES
+          from examples.review.main import application as review, git, Marks
+          from examples.pulse.main import application as pulse
+          from examples.workbench.main import author, browser, table, report
+          from dataclasses import replace
 
-          assert monitor_app(Path(".")).subscriptions is not None
-          assert log_app(Path("app.log")).subscriptions is not None
+          assert tubame.VStack().is_passive and not hasattr(tubame, "Divider")
           assert tubame.RichText("OK").plain == "OK"
           assert not requires("tubame")
-          assert csv_app(["Name", "Ada"]).start().focus == ("filter",)
-          index = application("# Example")
-          assert index.start().hit_test(tubame.Size(80,24),1,1)==("query",)
           assert Path(tubame.__file__).with_name("py.typed").is_file()
           state = app.start()
           for key in ("\r", "\t"):
               state, _ = app.key(state, key)
           assert app.key(state, "\r") == tubame.Done(Model(1))
-          model = Dashboard(Path("."), Reading(10, 4, 6, 0, 0, (), "12:00:00"))
-          dash = tubame.App(initial=model, view=view, update=update, theme=DARK)
-          assert dash.start().cells(tubame.Size(80, 24))[0][0].style.bold
+          guide = gallery()
+          for index in range(len(PAGES)):
+              snapshot = guide.snapshot(replace(guide.initial, page=index))
+              assert snapshot.cells(tubame.Size(80, 24))
+          change = git.Hunk("one", "Working", "demo", "Edit", ("-old", "+new"), 1, 1)
+          demo = review(Path.cwd(), git.Snapshot("main", (change,)), Marks(), tubame.Theme())
+          assert demo.start().cells(tubame.Size(100, 24))
+          root = Path("examples/workbench")
+          assert browser(root).start().focus == ("query",)
+          data = table.application((root / "cities.csv").read_text().splitlines())
+          assert author(report("Cities", data.initial)).start().focus == ("source",)
+          assert pulse(root, Path("examples/pulse/sample.log.txt")).start().cells(tubame.Size(80,24))
           PY
-          echo '{"typeCheckingMode":"strict","include":["counter.py","dashboard.py","outline.py","csv_viewer.py","monitor.py","log_watch.py"]}' > pyrightconfig.json
+          echo '{"typeCheckingMode":"strict","include":["guide.py","examples","tutorial"]}' > pyrightconfig.json
           "$GITHUB_WORKSPACE/.venv/bin/pyright" --pythonpath "$work/env/bin/python" -p .
+          PATH="$work/env/bin:$PATH" "$GITHUB_WORKSPACE/.venv/bin/pyright" --pythonpath "$work/env/bin/python" --verifytypes tubame --outputjson > api.json
+          env/bin/python - <<'PY'
+          import json
+          from pathlib import Path
+          report = json.loads(Path("api.json").read_text())["typeCompleteness"]
+          assert Path(report["packageRootDirectory"]).resolve().is_relative_to(Path("env").resolve())
+          assert {item["name"] for item in report["modules"]} == {"tubame", "tubame.layout", "tubame.style", "tubame.testing"}
+          assert report["completenessScore"] == 1
+          PY

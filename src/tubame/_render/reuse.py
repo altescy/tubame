@@ -2,8 +2,8 @@
 
 from collections.abc import Callable
 
-from ..layout import FrameLayout, Layers, Proposal, Stack, Tracks
-from ..layout.bounds import Bounds
+from ..layout import Layers, Proposal, Stack, Tracks
+from ..layout._bounds import Bounds, FrameLayout
 from ..style import Color, Palette, Span, Style
 from .geometry import Box, Element, Group, Text
 
@@ -57,6 +57,30 @@ def _budget(node: Element, remaining: int) -> int:
     return remaining
 
 
+# A per-factory token carries no reference to a builder or its captured model.
+type RowKey = tuple[object, tuple[str, ...], int, bool, bool]
+type Rows = dict[RowKey, Group]
+
+
+class Projections:
+    """Remember only rows admitted by the measurement cache in this draw."""
+
+    def __init__(self, previous: Rows) -> None:
+        self.previous = previous
+        self.candidates: Rows = {}
+
+    def lookup(self, key: RowKey) -> Group | None:
+        return self.previous.get(key)
+
+    def record(self, key: RowKey, root: Group) -> None:
+        if len(self.candidates) < MAX_ENTRIES:
+            self.candidates[key] = root
+
+    def finish(self, entries: Entries) -> Rows:
+        allowed = {id(node) for node, _ in entries.values()}
+        return {k: g for k, g in self.candidates.items() if id(g) in allowed}
+
+
 class Measurements:
     """Collect one draw's entries. Only the resulting dictionary survives the draw."""
 
@@ -67,6 +91,10 @@ class Measurements:
 
     def measure(self, node: Group, p: Proposal, compute: Callable[[Group, Proposal], Box]) -> Box:
         path = node.target
+        if path is None and node.ordinal is not None:
+            # The empty prefix cannot collide with a live control. Equality
+            # of the whole projection is required even for matching ordinals.
+            path = ("", str(node.ordinal))
         if (
             path is None
             or type(p) is not Proposal
@@ -82,8 +110,8 @@ class Measurements:
             return compute(node, p)
         key = (path, p)
         prior = self.current.get(key) or self.previous.get(key)
-        if prior is not None and prior[0] == node:
-            entry = prior
+        if prior is not None and (prior[0] is node or prior[0] == node):
+            entry = (node, prior[1])
         else:
             entry = (node, compute(node, p))
         self.remaining = left

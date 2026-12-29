@@ -79,8 +79,8 @@ def test_mouse_reporting_is_opt_in_and_paired() -> None:
             screen = Screen(writes.append, 3, full=full, keep=False, mouse=mouse)
             screen.enter()
             screen.leave()
-            assert ("\x1b[?1000h\x1b[?1006h" in writes[0]) == (full and mouse)
-            assert ("\x1b[?1006l\x1b[?1000l" in writes[1]) == (full and mouse)
+            assert ("\x1b[?1002h\x1b[?1006h" in writes[0]) == (full and mouse)
+            assert ("\x1b[?1006l\x1b[?1002l" in writes[1]) == (full and mouse)
 
 
 def test_growth_is_incremental_and_atomic() -> None:
@@ -162,3 +162,20 @@ def test_fragmented_updates_fall_back_to_a_complete_row() -> None:
     surface = Alternate()
     depth = ColorDepth.TRUECOLOR
     assert surface.render(before, after, depth) == surface.render(None, after, depth)
+
+
+@pytest.mark.parametrize("surface", [Alternate(), InPlace(True)])
+def test_sparse_runs_keep_color_and_close_links_before_moving(surface: Alternate | InPlace) -> None:
+    from tubame import Color, ResolvedStyle
+
+    link = "https://example.org/a"
+    green = ResolvedStyle(foreground=Color.green)
+
+    def cells(ch: str) -> Frame:
+        return (
+            tuple(Cell(ch if i in (2, 62) else " ", green, link=link if i in (2, 62) else None) for i in range(120)),
+        )
+
+    patch = surface.render(cells("a"), cells("b"), ColorDepth.TRUECOLOR)
+    assert patch.count("\x1b[32m") == patch.count("\x1b[0m") == 1
+    assert patch.count(link) == patch.count("b\x1b]8;;\x1b\\") == 2

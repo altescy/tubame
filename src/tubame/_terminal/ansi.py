@@ -93,29 +93,40 @@ def sgr(style: ResolvedStyle, depth: ColorDepth) -> str:
 
 def encode(row: Row, depth: ColorDepth) -> str:
     """Emit one run per effective style and leave no attributes active."""
+    return encode_runs([("", row)], depth)
+
+
+def encode_runs(runs: list[tuple[str, Row]], depth: ColorDepth) -> str:
+    """Keep rendition across cursor moves, closing links before each jump."""
     parts: list[str] = []
     active = ""
-    link: str | None = None
+    previous: ResolvedStyle | None = None
     close = "\x1b]8;;\x1b\\"
-    for cell in row:
-        if cell.width == 0:
-            continue
-        url = None if depth == ColorDepth.MONO else cell.link
-        if url != link:
-            if link is not None:
-                parts.append(close)
-            if url is not None:
-                parts.append(f"\x1b]8;;{url}\x1b\\")
-            link = url
-        target = sgr(cell.style, depth)
-        if target != active:
-            if active:
-                parts.append(_RESET)
-            parts.append(target)
-            active = target
-        parts.append(cell.text)
-    if link is not None:
-        parts.append(close)
+    mono = depth == ColorDepth.MONO
+    for move, cells in runs:
+        parts.append(move)
+        link: str | None = None
+        for cell in cells:
+            if not cell.width:
+                continue
+            url = None if mono else cell.link
+            if url != link:
+                if link is not None:
+                    parts.append(close)
+                if url is not None:
+                    parts.append(f"\x1b]8;;{url}\x1b\\")
+                link = url
+            if cell.style is not previous:
+                previous = cell.style
+                target = sgr(previous, depth)
+                if target != active:
+                    if active:
+                        parts.append(_RESET)
+                    parts.append(target)
+                    active = target
+            parts.append(cell.text)
+        if link is not None:
+            parts.append(close)
     if active:
         parts.append(_RESET)
     return "".join(parts)

@@ -4,8 +4,9 @@ import codecs
 import re
 from typing import Literal
 
-from ..events import Input, Key, KeyCode, Mouse, MouseButton
+from .._input import Input, Key, KeyCode, Mouse, MouseButton, Paste
 
+_MAX_PASTE = 65536
 _PASTE_END = "\x1b[201~"
 _FINAL = {
     "A": KeyCode.UP,
@@ -29,13 +30,23 @@ _TILDE = {
 def sequence(raw: str) -> Input | None:
     if raw == "[Z":
         return Key(KeyCode.TAB, shift=True)
-    mouse = re.fullmatch(r"\[<([0-9]+);([0-9]+);([0-9]+)M", raw)
+    mouse = re.fullmatch(r"\[<([0-9]+);([0-9]+);([0-9]+)[Mm]", raw)
     if mouse:
         flags, x, y = map(int, mouse.groups())
-        if not x or not y or flags & ~(4 | 8 | 16) not in (0, 1, 2, 64, 65):
+        if not x or not y or flags & ~(4 | 8 | 16) not in (0, 1, 2, 32, 64, 65):
+            return None
+        release = raw.endswith("m")
+        if release and flags & ~(4 | 8 | 16):
             return None
         return Mouse(
-            x - 1, y - 1, MouseButton(flags & ~28), ctrl=bool(flags & 16), alt=bool(flags & 8), shift=bool(flags & 4)
+            x - 1,
+            y - 1,
+            MouseButton(flags & ~60),
+            release=release,
+            drag=bool(flags & 32),
+            ctrl=bool(flags & 16),
+            alt=bool(flags & 8),
+            shift=bool(flags & 4),
         )
     params = raw[1:-1].split(";")
     if len(params) > 2 or len(params) == 2 and params[1] not in tuple("12345678"):
@@ -51,9 +62,10 @@ def sequence(raw: str) -> Input | None:
 
 
 class Decoder:
-    """Unsupported sequences and bracketed paste never feed a control as text."""
+    """Keep paste payloads separate from commands, even across split reads."""
 
     def __init__(self) -> None:
+        self._paste: list[str] = []
         self._utf8 = codecs.getincrementaldecoder("utf-8")("replace")
         self._mode: Literal["text", "escape", "sequence", "paste", "discard"] = "text"
         self._prefix = ""
@@ -74,7 +86,12 @@ class Decoder:
         for ch in self._utf8.decode(data):
             if self._mode == "paste":
                 self._prefix = (self._prefix + ch)[-len(_PASTE_END) :]
+                if len(self._paste) <= _MAX_PASTE + len(_PASTE_END):
+                    self._paste.append(ch)
                 if self._prefix == _PASTE_END:
+                    if len(self._paste) <= _MAX_PASTE + len(_PASTE_END):
+                        result.append(Paste("".join(self._paste[: -len(_PASTE_END)])))
+                    self._paste.clear()
                     self._prefix = ""
                     self._mode = "text"
             elif ch == "\x1b":

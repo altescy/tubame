@@ -1,20 +1,212 @@
-# Tubame v0.8 implementation plan
+# Tubame v0.25 implementation plan
 
 The [specification](specification.md) defines the release contract. This plan
 sets the implementation order and records why the boundaries exist. The package is implemented under `src/tubame`; the acceptance matrix below
 is the regression checklist for future changes.
+
+## Independent scrolling
+
+Wheel routing starts from the painted cell. During a one-row probe the
+canvas records the stack of measured viewports, including their blank
+space. An overlay can replace this stack at the probed cell. A matching
+binding on a hovered control wins; otherwise walk the measured stack
+inside out and consume the first movement within the active modal.
+The root focus clip has no scroll identity. Page keys use the focused
+subtree. Neither path fabricates an arrow event.
+
+The immutable session keeps only origins: scope, local structural slot,
+configured offset and a physical displacement, optionally relative to
+a keyed or ordinal row. Only the live renderer retains the last measured layout for live input.
+A manually positioned pane suppresses its selected geometry path while
+still styling the actual focus. When revealing focus again, recover a
+visible row from the **clamped** clip, including after a partial final step.
+A `request_scroll` resolves against the updated tree, after focus requests.
+
+`LazyVStack` reuses the gapless row projection with no input entries.
+Compute candidate indices at the actual scroll height. Use measured
+slot positions for wrapped rows, and fall back to the complete stack if
+a proposed width or either omitted edge cannot be proved. Keyed controls
+retain their separate path lookup. See [pointer and page tests](../tests/integration/application/test_scroll.py)
+and the [Review workflow](../tests/examples/review/test_review.py).
+
+## Visual design
+
+Use semantic colors for status and emphasis. Resolve a static or
+model-derived palette at the same boundary as the view. The renderer
+uses the palette stored in the state for each draw, including incremental
+and inline frames. It owns no second copy of the current theme. The
+measurements contain unresolved styles. Color changes can reuse geometry.
+
+`Themed` passes the session theme into passive builders during projection,
+including lazy rows. Custom mark lengths flow
+through the same wrapping and hit testing as user text. Group controls
+preserve the difference between selection and keyboard focus. Keep
+per-widget options limited to meaningful semantics: action emphasis,
+confirmation emphasis, symbols and frame decoration. Reuse partial
+`Style` values and `Pressable` builders for custom appearances. Do not
+add a second state hierarchy for hover, focus or disabled styling.
+The live driver resolves color depth before the first measure. Session
+snapshots pass a monochrome flag to view projection so a button can
+exchange padding for delimiters without changing its footprint.
+The [appearance tests](../tests/integration/components/test_appearance.py)
+check cell roles, overrides, color-free markers and live/headless agreement.
+
+## Public API boundaries
+
+Expose only `tubame`, `tubame.layout`, `tubame.style` and `tubame.testing`. Keep their
+implementation modules private and check the installed wheel with
+`pyright --verifytypes tubame` in a fresh environment. Check the package
+location as well as the module names and type completeness. A typed
+interface can still expose unintended modules.
+
+Default the message parameter of variadic stacks, grids, custom groups and
+batches to `Never`. Preserve covariance for heterogeneous children. Check
+declared input routes with `View.is_passive` at the point a passive value
+is consumed. A callback that never returns can still own a focus target.
+The check is independent of row count and does not build content.
+
+Use `Rule()` for the default separator. Keep `TextField` and `TextArea`
+as common editor configurations and `EditableText` for custom viewports.
+`Overlay` takes its size from the base; `ZStack` considers all children.
+These differences affect layout and are part of the public contract.
+
+## Correctness and runtime integrity
+
+- Reserve the TTY name under a process-local lock before saving attributes.
+  Hold the lock for set operations only. Release the reservation after
+  restoration, including when setup fails.
+- A task-group supervisor joins each worker. Shield the join so that a
+  group abort goes through the same idempotent stop operation as ordinary
+  replacement. Signal the owner before explicit iterator close and await
+  it in the producer task. Moving a generator's cleanup to a separate task
+  can invalidate `ContextVar` tokens.
+- Keep inactive control paths and row key indexes for collision checks
+  through mapping, scopes and bindings. Only the top modal supplies active
+  routes. Inactive identities require no row construction.
+- Editor spans have explicit breaks between the prefix, value segments
+  and insertion marker. Segment each part independently for wrapping,
+  pointer placement, vertical movement and caret reveal. Style boundaries
+  within the value already fall on grapheme boundaries. The caret covers
+  the next visible cluster in color. Only an inserted fallback marker adds
+  a cell and shifts subsequent click offsets. A selected LF changes the
+  marker to `=` or applies selection styling to the block.
+- Check closing Markdown heading hashes by trimming the suffix backwards.
+  A search beginning at each space in a long run can take quadratic time.
+
+## Expressiveness and developer experience
+
+Keep presentation data on the view. Focus styles consult the active routes
+at projection time; disabled styles use the same projected ranges as ordinary
+styles. `State.focus_paths()` lazily expands route keys for inspection.
+Never invoke content builders just to inspect focus order.
+
+Use [Unicode 16 UAX #29](https://www.unicode.org/reports/tr29/tr29-45.html)
+for extended grapheme boundaries. `_render/grapheme.py` contains generated
+property ranges and a streaming boundary iterator. Regenerate the ranges
+and fixtures with `python tools/update_graphemes.py UCD_DIR` using the
+[16.0.0 UCD](https://www.unicode.org/Public/16.0.0/ucd/) with
+`auxiliary/GraphemeBreakProperty.txt`, `auxiliary/GraphemeBreakTest.txt`,
+`emoji/emoji-data.txt`, `DerivedCoreProperties.txt` and the
+[Unicode license](https://www.unicode.org/license.txt) saved as `license.txt`. Run `uv run --frozen ruff format src/tubame/_render/grapheme.py` after regeneration.
+The generated tables and tests include the license. No downloads occur
+at runtime. ASCII editors use a range; non-ASCII editors index source
+boundaries once per value. Selection and the moving end of a drag are
+session data. Project selection as styled spans; calculate marker geometry
+from the same isolated parts. Reconcile offsets after controlled updates.
+
+[Textual Input](https://github.com/Textualize/textual/blob/main/src/textual/widgets/_input.py)
+keeps a selection and handles paste separately. [Bubbles textinput](https://github.com/charmbracelet/bubbles/blob/master/textinput/textinput.go)
+also consumes paste as a distinct message. Keep terminal framing in the
+decoder, normalization in the editor and effects in the application.
+[Rich Syntax](https://github.com/Textualize/rich/blob/master/rich/syntax.py)
+motivates logical line highlighting. The [draft editor](../examples/workbench/markdown_editor.py)
+passes a code block renderer to Markdown using only public factories.
 
 ## Decisions
 
 | Decision | Reason | Trade-off |
 | --- | --- | --- |
 | Keep application state in one immutable model | A message sequence is reproducible without a terminal. | The application owns domain state and request generations. |
-| Store focus in immutable runtime state | Tab navigation works across reusable components without application plumbing. | An unchanged request leaves user navigation intact. |
+| Store focus in immutable runtime state | Tab navigation works across reusable components without application plumbing. | Only an explicit request redirects surviving focus. |
 | Use `View[M]` and `Command[M]` with the same `map` operation | Parents can wrap input and completion messages with one constructor. | Callback purity requires discipline and behavioral tests. |
 | Use deferred job factories | Effects can be composed locally without a global effect interpreter. | Closures cannot generally be serialized or compared by value. |
 | Return one layout plan from a callable | Measurement and placement share wrapping decisions. A plain function can implement a custom layout. | Rejected proposals may compute unused placements. |
 | Grow inline reservations on demand | A relative origin works without a terminal cursor-position query. | Growth can scroll earlier output; shrinking clears unused rows without restoring history. |
 | Use cell-aware row differences | Intervals preserve complete glyphs and reduce sparse output. | Fragmented edits can add cursor moves or fall back to whole rows. |
+
+## Component ownership
+
+The [composition helper](../src/tubame/_scope.py) pairs one stable owner
+segment with a pure lift. In [Pulse](../examples/pulse/main.py), the
+same names and wrappers previously appeared at eight call sites across
+three pages. Three declarations now cover the views, commands and sources.
+The [dual picker](../examples/gallery/dual_picker.py) no longer needs its
+own overloads. Its mapper closes over the name alone so a retained source
+does not extend an old picker model's lifetime.
+
+Keep `Scope` outside the application driver. Delegate to the existing
+`scope` and `map` operations without inspecting job factories or routes.
+The [type and ownership tests](../tests/unit/test__scope.py) exercise
+description kinds, nested paths and lazy conversion. The [driver tests](../tests/integration/application/test_composition.py)
+use colliding local keys and a cancelled job that returns a late value.
+A parent keeps explicit control of child updates, `Done`, source lifetime
+and page visibility. A scope has no registry and needs no teardown.
+
+`_work.Work` indexes named jobs and sources separately by owner path and
+local key. Anonymous jobs use the owner token in place of a key. Keep all
+finite entries until acceptance, cancellation or failure: a task can finish
+while a stale result is still queued. Check the original token before
+removing a reused address. Named replacement uses dictionary lookup.
+Subtree cancellation scans pending jobs once and compares tuple prefixes.
+Source reconciliation validates the complete desired set before stopping
+old owners. Changing a view never implicitly changes that set.
+
+Test local replacement, structural path collisions, cancellation-resistant
+tasks, old queued deliveries after reopening, and source retention across
+reordering. Run the same picker in both terminal modes. Preserve batch order
+for scheduling without imposing an order on independent completions.
+
+### Terminal-free test sessions
+
+`testing/_pilot.py` owns the mutable test cursor over immutable application
+states. Delegate input and final snapshots to `App`. Use `State.size` on
+each input so automatic inline growth, wrapping and page navigation follow
+the supplied terminal dimensions. The diagnostic paths on a failed
+`State.focused` request read at most six entries to show five examples.
+
+Use `Command.visit` to record waiting factories. Keep each running job's
+identity distinct, including anonymous jobs and later uses of the same
+key. Simulated results bypass factories. A real await runs in the caller's
+task, so suppression of a late value requires no background task group.
+Share source address validation with the live driver. The pilot keeps
+descriptions only; the live driver owns cancellation and delivery receipts.
+[Tests](../tests/unit/testing/test__pilot.py) cover replacement during an
+await, invalid source sets, terminal modes and failure diagnostics.
+
+## API stabilization
+
+Normalize key arguments in `_input.py` for `App.key` and `View.bind`.
+`Pilot.press` delegates to `App.key`. Keep pointer bindings separate from
+key normalization. Expose frame policies through the `Layout` protocol;
+only internal rendering code needs the concrete frame and bounds types.
+
+Design around the current use cases. Keep focus identity, navigation and
+clipping independent. The [API tests](../tests/contracts/test_public_api.py)
+exercise each through the same application and check example imports against
+the public package. Avoid aliases and old-signature fixtures during development.
+Keep [the API guide](api.md), type fixtures and installed-wheel checks in sync.
+
+`View` describes composition. Only `_view/core.py` unwraps the projection
+function and route table. `ScrollView` preserves the table and wraps the
+projector. `FocusGroup` and `scope` use the same path-prefix operation.
+`App` dispatches through the route table and creates a new state. Keep
+renderer trees, cursor replies and message envelopes outside `View` methods.
+
+A control's `id`, a scope's `name` and an item's `key` serve different
+purposes. Use `on_press` for activation,
+`on_change` to propose a controlled value and `on_select` to pick an item.
+Preserve `View[Never]` for passive content. Changes to these conventions
+require examples for callers and an explicit decision in the specification.
 
 ## Module ownership
 
@@ -26,28 +218,33 @@ require the same contract. The table lists implementation owners; the
 | File under `src/tubame/` | Owns | Keep out |
 | --- | --- | --- |
 | `__init__.py`, `py.typed` | Explicit exports and typing metadata | Initialization, I/O, application launchers |
-| `app.py` | Models of a session, modes, `App`, `State`, `Done`, headless transitions and session rendering | Reading file descriptors, managing tasks |
-| `subscription.py` | Lazy streams, timers and mapping | Task ownership, application state |
+| `testing/_pilot.py` | Headless scenarios, deferred test jobs and assertion diagnostics | Terminal I/O, task supervision |
+| `_app.py` | Models of a session, modes, `App`, `State`, `Done`, headless transitions and session rendering | Reading file descriptors, managing tasks |
+| `_scope.py` | Shared child identity and typed message conversion | Child models, navigation, task lifetime |
+| `_subscription.py` | Lazy streams, timers and mapping | Task ownership, application state |
 | `_work.py` | Per-session owners, replacement, delivery receipts and cancellation | Terminal I/O and application updates |
-| `command.py` | Deferred work, error mapping, composition | Loop ownership, task lifetime, application services |
-| `layout/core.py` | Geometry, alignment, measurement protocol and plans | View and renderer dependencies |
-| `layout/bounds.py` | Insets, fixed and ranged dimensions, expansion | Sibling allocation |
-| `layout/stack.py` | Stack placement and weighted allocation | Focus and styles |
-| `layout/composition.py` | Responsive tracks and layer placement | Cell compositing |
-| `style/color.py` | Color values, semantic roles, immutable themes and depth choices | SGR codes, environment detection |
-| `style/rich.py` | Immutable composition and range editing | Layout, tokenization and ANSI |
-| `content/code.py`, `content/markdown.py` | Source, data and document formatting, parser adapters | File I/O and dependency detection |
-| `content/chart.py`, `content/live.py` | Charts, log viewport and spinner frames | History ownership, clocks and scheduling |
-| `style/core.py` | Partial and resolved styles, spans, borders and immutable cells | Layout, mutable buffers |
-| `events.py` | Public key and mouse values and normalization | Terminal escape codes, callbacks |
-| `view/routing.py` | Active paths, priority, bindings, navigation and typed replies | Terminal I/O and layout |
-| `view/core.py` | `View`, `Text`, row projection, message mapping, identity and modifiers | I/O and device-dependent colors |
-| `view/editing.py` | TextField, EditableText and logical line editing | Model ownership and viewport policy |
-| `view/controls.py` | Pressable, PressableRows, Button and activation | Application state and effects |
-| `view/containers.py` | Child grouping, stacking, keyed iteration and spacers | Cell painting |
-| `widgets/` | Controlled and presentational components built from public views | Geometry internals, terminal commands |
-| `_events.py` | Private message envelopes, path alias and driver notifications | Byte decoding and application messages |
+| `_command.py` | Deferred work, one-shot focus intent, error mapping, composition | Loop ownership, task lifetime, application services |
+| `layout/_core.py` | Geometry, alignment, measurement protocol and plans | View and renderer dependencies |
+| `layout/_bounds.py` | Insets, fixed and ranged dimensions, expansion | Sibling allocation |
+| `layout/_stack.py` | Stack placement and weighted allocation | Focus and styles |
+| `layout/_composition.py` | Responsive tracks and layer placement | Cell compositing |
+| `style/_color.py` | Color values, semantic roles, immutable themes and depth choices | SGR codes, environment detection |
+| `style/_rich.py` | Immutable composition and range editing | Layout, tokenization and ANSI |
+| `_content/code.py`, `_content/markdown.py` | Source, data and document formatting, parser adapters | File I/O and dependency detection |
+| `_content/chart.py`, `_content/live.py` | Charts and spinner frames | History ownership, clocks and scheduling |
+| `style/_core.py` | Partial and resolved styles, spans, borders and immutable cells | Layout, mutable buffers |
+| `_input.py` | Public focus paths, key, paste and mouse values and normalization | Terminal escape codes, callbacks |
+| `_view/routing.py` | Active paths, priority, bindings, navigation and typed replies | Terminal I/O and layout |
+| `_view/core.py` | `View`, `Text`, `ScrollView`, `LogView`, row projection, message mapping, identity and modifiers | I/O and device-dependent colors |
+| `_view/editing.py` | EditableText, selection and literal insertion | Model ownership and viewport policy |
+| `_view/controls.py` | Pressable, PressableRows, ControlState and activation | Application state and effects |
+| `_view/containers.py` | Child grouping, stacking, keyed iteration and spacers | Cell painting |
+| `_widgets/` | Controlled and presentational components built from public views | Geometry internals, terminal commands |
+| `_events.py` | Private message envelopes and driver notifications | Byte decoding and application messages |
+| `_render/caret.py` | Editor offsets, wrapped motion and pointer columns | Dispatch, model updates and terminal I/O |
+| `_render/history.py` | Log entry widths, physical extents and visible ranges | User input, styled glyph storage |
 | `_render/cells.py` | Normalization, glyph width, wrapping and span boundaries | Theme and capability lookup |
+| `_render/grapheme.py` | Unicode 16 boundary properties and segmentation | Terminal width and styling |
 | `_render/geometry.py` | Element and box trees, per-pass measurement cache, nested viewports, row coverage and placement validation | Input dispatch and terminal writes |
 | `_render/reuse.py` | Eligibility, resource bounds and measurement reuse across draws | View callbacks, message handlers and terminal state |
 | `_render/paint.py` | Rectangular clipping, hit probing, style inheritance, immutable frames, changed rows and cell intervals | Escape sequences |
@@ -64,14 +261,15 @@ facade re-exports selected symbols. Internal modules import their owners
 directly, without going through the facade.
 
 ```text
-content -> view, style
-widgets -> view -> _render.geometry -> _render.cells -> layout
-app -> view, _render.paint, command, subscription, _events
-view, _render, app -> style
-view -> layout, _events, events
-app, _terminal.input, _terminal.session -> events
-_work -> command, subscription
-_runtime -> _work, app, events, command, _events, _terminal.session
+_content -> _view, style
+_widgets -> _view -> _render.geometry -> _render.cells -> layout
+_app -> _view, _render.paint, _command, _subscription, _events
+_view, _render, _app -> style
+_view -> layout, _events, _input
+_app, _terminal.input, _terminal.session -> _input
+testing -> _app, _input, _subscription, layout
+_work -> _command, _subscription
+_runtime -> _work, _app, _input, layout, _command, _events, _terminal.session
 _terminal.session -> _terminal.input, _terminal.screen, _terminal.ansi, _events, style
 _terminal.screen -> _terminal.ansi, _render.paint, style
 _terminal.ansi -> style
@@ -81,38 +279,49 @@ The live entry point makes one local import of `_runtime` in `App.run_async`.
 This keeps the POSIX driver out of the import path for pure, headless use.
 The driver calls the same `App.key` and `App.send` as a test. Keep new
 dependencies pointing toward pure values and policies. For example, the
-grid policy takes `Child` measurements in `layout/composition.py`; `Grid`
-composes children with it in `view/containers.py`. A new key sequence starts in
+grid policy takes `Child` measurements in `layout/_composition.py`; `Grid`
+composes children with it in `_view/containers.py`. A new key sequence starts in
 `_terminal/input.py`; the meaning of that key belongs to the focused control.
 
 ### Where to put additions
 
 - Unit tests mirror `src/tubame/` under `tests/unit/`. Replace the file name
   with `test_<stem>.py` and preserve any subdirectories. For instance,
-  `layout/core.py` maps to `layout/test_core.py`, `_render/cells.py` to `_render/test_cells.py`,
-  and `widgets/table.py` to `widgets/test_table.py`.
-- Cross-module behavior belongs in `tests/integration/test_<scenario>.py`.
-  Place non-test drivers used only by those scenarios beside them. Keep
-  negative type-checking programs in `tests/integration/typing/*.py.txt`.
-- Runnable, documented applications belong in `examples/`. Keep their domain
-  models and side effects local. Give larger applications a subdirectory
-  when they need multiple modules. Exercise the public API without private
-  imports. Add one realistic workflow to the integration suite.
+  `layout/_core.py` maps to `layout/test__core.py`, `_render/cells.py` to `_render/test_cells.py`,
+  and `_widgets/table.py` to `_widgets/test_table.py`.
+- Group framework workflows under `tests/integration/` by `application`,
+  `components`, `rendering` or `terminal`. Put dedicated terminal programs
+  under `terminal/apps/` and shared emulator helpers in `tests/support/`.
+- Put import, architecture and type contracts in `tests/contracts/` and
+  negative fixtures in `tests/contracts/typing/`. Check benchmark tooling
+  in `tests/benchmarks/`. Neither unit nor framework integration tests
+  depend on example applications.
+- Each application has `examples/<name>/__main__.py`, `main.py` and a
+  README with commands and controls. Keep domain logic local and use
+  only public imports. Place its tests in `tests/examples/<name>/`,
+  including workflows driven by an emulator.
 - Keep accepted contracts in `docs/specification.md`, design decisions here
   and developer practice in `CONTRIBUTING.md`. Do not import working records.
 
 ### Performance measurement
 
 The [benchmark suite](../benchmarks/README.md) lives outside the runtime.
-`benchmarks/cases.py` owns fixtures and internal phase boundaries,
-`measure.py` owns sampling and profiling, and `__main__.py` owns the CLI
-and report comparison. Package code must remain independent of the suite.
+Use `cases.py` and `measure.py` for calibrated microbenchmarks. Use
+`replay.py` for buffered interaction through the driver and `latency.py`
+for raw frame distributions and comparison. `soak.py` follows memory
+across a session. `terminal.py` owns private PTY and tmux clients.
+`__main__.py` owns the CLI. Package code remains independent of the suite.
+
+Check builder calls and retained measurements across 100 to one million
+rows. Compare cold and live paths and verify command delivery. The
+[interaction checks](../benchmarks/README.md#live-interaction-regression-checks)
+record application-level latency separately from these deterministic tests.
 
 ## Integration rules
 
 ### Ordered input routes
 
-`view/routing.py` stores entries in declaration order. A `Control[M]` has
+`_view/routing.py` stores entries in declaration order. A `Control[M]` has
 one path and handler. A `Run[M]` has a nonempty `KeyPaths` index and one
 handler taking a local row number, input and cursor. A run requires one
 target per key, a common path prefix and one directional focus group. Use
@@ -124,8 +333,7 @@ have different navigation groups. The run is an internal representation;
 local row ordinal. It is valid only during dispatch; persistent focus always
 uses a path. Locate the active target once. After bindings and the active
 handler decline the event, Tab steps across entries and wraps. Arrows
-skip other groups and stop at the group's ends. Wheels start from the
-hovered position when it belongs to a different group. None of these
+skip other groups and stop at the group's ends. Wheels leave keyboard navigation unchanged. None of these
 moves constructs the destination handler.
 
 Each key index owns a tuple and a read-only inverse. Scope prefixes and
@@ -167,7 +375,7 @@ natural height independently of its siblings. Take the maximum batch width.
 
 Text, unconstrained frames, horizontal stacks and equal tracks consisting
 of these elements preserve their natural width at that height. Use the
-normal glyph rules for text and `layout/composition.py`'s `natural_tracks`
+normal glyph rules for text and `layout/_composition.py`'s `natural_tracks`
 for both sizing and placing a grid. Its unbounded width uses the widest
 cell, minimum track width, effective column count and horizontal gaps.
 An opaque descendant sends the batch through full layout, including the
@@ -184,15 +392,37 @@ complete tree.
 
 ### Focus-following vertical stacks
 
-Projection and measurement share the optimization. `View.compose` recognizes
+Projection and measurement share the optimization. The `compose` function in `_view/core.py` recognizes
 a built-in gapless vertical `Stack` with one control per direct child and no
-modal route. `View.scroll` builds an index of local paths only for a
-focus-following, zero-offset viewport shorter than that stack. Routes,
+modal route. Each default `ScrollView` shares a local path lookup between session
+reconciliation and projection. Keep viewport membership across modal
+boundaries even though only the top layer routes input. The session stores
+the most recent surviving path and optional editor offset for each inactive
+viewport. Pass this target down for geometry only and stop forwarding its
+selection at the owning viewport. Routes,
 bindings and item construction still cover every child. Neither a widget
 name nor a private widget-to-renderer import is needed.
 
-Given a requested height H and focused index i, initially project H children
-beginning at `max(0, i + 1 - H)`. With focus elsewhere, start at zero.
+Styling a row projection preserves its range function. Apply the style to
+the projected stack root for each candidate range, intrinsic batch or full
+fallback. Moving style to the viewport changes how blank cells inherit
+background colors. Keep the original modifier order.
+
+For a sized input transition that moves focus or the caret, measure the
+previous state at the supplied size. Pointer hit testing, vertical caret
+movement and position capture share one lazy measurement per event. Record the selected leaf's path,
+scroll nesting depth and top relative to each clip. This top may be
+negative for a long editor. Keep these values in the immutable session;
+rendering and hit testing never commit scroll state. Given the old
+control's new top `y` and saved relative row `r`, start at `y - r`.
+Clamp to `[bottom - height, top]` for the new target, preferring its
+top when oversized, and finally clamp to the content. Keep a separate
+inactive target so modal return and a click's original frame can differ.
+
+With no previous position, project H candidates ending at the focused
+index i, starting at `max(0, i + 1 - H)`, or start at zero without a
+target. For a retained position, allow successors below i to cover the
+previous window. A distant upward jump can start at i and reveal its top.
 Nested selection falls back to ordinary projection. This range is tentative:
 an unbounded vertical stack assigns natural main-axis lengths independently,
 but the width and the actual height of a slot's contents can still vary.
@@ -202,7 +432,9 @@ but the width and the actual height of a slot's contents can still vary.
   An intrinsic probe must account for all rows, even when a bounded
   `HStack` requests it. A width-only scan can avoid retaining all boxes.
 - Check that the slice spans at least the effective viewport height.
-  When predecessors were omitted, the last candidate must be the focused
+  With a retained position, verify both omitted ends against the actual
+  clip before accepting the slice. Otherwise, if predecessors were
+  omitted, the last candidate must be the focused
   row and its actual bottom must reach that height. The ordinary reveal
   rule then hides every omitted predecessor and needs no successor.
   Fall back for a caret in this case, since it can reveal an earlier line.
@@ -211,13 +443,40 @@ but the width and the actual height of a slot's contents can still vary.
   consistently. Paint and hit testing traverse the same measured slots.
 - The complete projection is available on demand and cached only inside
   `solve`. Insufficient coverage and intrinsic probes may incur extra work.
-  Arbitrary offsets, gaps, passive logs and custom stack policies retain
+  Arbitrary offsets on control stacks, gaps and custom stack policies retain
   normal traversal. No application state is retained between frames.
 
-The [window tests](../tests/integration/test_windowing.py) compare against
+The [window tests](../tests/integration/rendering/test_windowing.py) compare against
 a custom policy delegating to the same stack algorithm with full traversal.
 Use `render.list`, `render.table`, `render.tree` and `input.hit` to measure
 prepared views; use `build.list` separately for construction cost.
+
+### Log history
+
+`LogView` snapshots its finite input once. `_render/history.py` records
+the cell widths and explicit line boundaries needed to place each entry.
+Single-line ASCII needs only a length. Other text uses the same grapheme
+and width rules as `Text`. A bounded dictionary within construction shares
+repeated fragments; no user text is stored in a process-wide cache. Adjacent
+entries with the same width sequence share a run. Styles and links stay
+on the original entries.
+
+When the proposed width accommodates the natural width, use the recorded
+extent. Otherwise compute the wrapped size of each run, including the gap
+before a wide glyph that would cross the edge. The full width and height
+determine placement, wheel bounds and the clamped physical offset. Select
+entries by direct index when every entry fits one line, or count from the
+nearer edge for wrapped logs. Only intersecting entries produce styled
+text boxes, with absolute row positions inside a full-height body. A
+partial entry is wrapped in full. Root viewports can apply a known terminal
+height on the first pass because they reserve their configured height.
+
+[History tests](../tests/unit/_render/test_history.py) check extents against
+ordinary wrapping and count the actual text wraps. [Session tests](../tests/integration/rendering/test_log.py)
+compare the optimized view with a complete stack after input and resizing.
+Measure construction and prepared rendering separately with `build.log`
+and `render.log`. Variable-width histories can still require a linear scan
+of run widths at a narrow proposal.
 
 ### On-demand collection content
 
@@ -232,6 +491,15 @@ selection by forwarding the requested bounds with the extended prefix.
 The public factory owns neither scroll height nor focus group.
 
 `ListView` supplies a focus marker and reverse style to `PressableRows`.
+With selection enabled, pair each item with its key once during capture.
+Check membership when projecting a visible row. The default path avoids
+allocating those pairs. Trees already carry keys on their nodes. A shared
+prefix keeps the header aligned with focus and selection markers. Only an
+empty set of row routes produces a passive body in this helper; substitute
+the placeholder before applying the viewport and focus group.
+[Collection tests](../tests/integration/components/test_collections.py)
+exercise one-shot inputs, filtering, disclosure, narrow marks and hit tests.
+
 `Table` delegates its body to `ListView`, keeping the header outside the
 viewport. `Tree` checks keys over the whole forest with an iterative
 depth-first traversal. It indexes only the visible `(node, depth)` pairs,
@@ -249,7 +517,7 @@ custom rows; widget modules need no routing or rendering imports.
 `Text` and `FlexibleText` share an immutable empty route set. Composing
 only these empty routes reuses it; a single child can pass its routes
 through unchanged. Binding, mapping and scoping still produce new values.
-No row builder output is cached. A reused state may spend more time
+Headless projections rebuild visible rows. A reused state may spend more time
 rebuilding expensive visible content, particularly without a height limit.
 
 Custom controls can use the same `Pressable` builder. A deferred arbitrary
@@ -273,16 +541,17 @@ changes. Otherwise, it joins gaps of up to six cells and falls back after
 16 runs. These are performance choices. Each run starts with an absolute
 position on the alternate screen or a carriage return and optional forward
 movement inline. Inline patches preserve the rest of the row; whole inline
-replacements erase it first. The existing encoder closes attributes and
-links at every run boundary. Both paths return to the same anchor.
+replacements erase it first. The encoder closes links before cursor movement but
+keeps the current SGR attributes across runs on the same row. Both paths
+reset attributes at row end and return to the same anchor.
 
 For a valid frame each complete row needs at least its width in UTF-8
 bytes, plus positioning. If a patch exceeds that lower bound, compare
 its actual byte length with a complete row. This limits repeated SGR
 and OSC 8 overhead. The planner does not attempt global minimization.
-The [replay tests](../tests/integration/test_intervals.py) check encoded
+The [replay tests](../tests/integration/rendering/test_intervals.py) check encoded
 cells, styles, destinations and cursor state against fresh draws.
-The [terminal driver](../tests/integration/interval_app.py) exercises
+The [terminal driver](../tests/integration/terminal/apps/interval_app.py) exercises
 overlapping wide glyphs and writes at the usable right margin in tmux.
 
 ### Glyph and cell sharing
@@ -300,8 +569,8 @@ A local dictionary reuses plain non-ASCII glyphs until it contains 128
 distinct entries, then wrapping constructs them directly. Styles and links
 outside the plain path stay on individual glyphs.
 
-Each canvas shares unlinked single-character ASCII cells in its resolved
-base style. Style lookup is reused within a line while the local style
+Canvases share unlinked single-character ASCII cells by resolved
+style. Style lookup is reused within a line while the local style
 object stays the same. Positions, clips, target ownership, overlap checks
 and wide-cell erasure are evaluated on every draw. Reusing a measured
 `Box` alone cannot justify copying cells from a previous frame: inherited
@@ -319,11 +588,22 @@ can be reused even if a concurrent resize prevents sending it to the terminal:
 the next draw checks the new proposals. Screen ownership and output history
 stay independent.
 
-- Use the scoped target path and exact finite-width proposal as an index.
+- In a mouse-enabled session, retain the last completed layout for mouse,
+  keyboard and paste input. A scroll command may use that geometry only
+  when the model object and input state are unchanged and focus is not
+  requested. Require identical state (a weak reference) and viewport dimensions;
+  otherwise measure again. The layout consists of measured boxes, including
+  off-screen content when full measurement was necessary.
+- Combine up to six identical buffered wheel events for flat panes without
+  a matching binding, modal or subscription. Keep the first different event
+  for the next iteration. Nested panes need individual boundary checks.
+  Skip unchanged pointer frames with no command. Share immutable unlinked
+  ASCII cells across frames for up to 64 resolved styles.
+- Index by scoped target path or passive row ordinal and exact finite-width proposal.
   Require equal projected groups before reusing a box. Local styles, links,
   focus indicators, text and layout values participate in equality.
   Ancestor positions, inherited colors and clipping are applied again.
-- `Pressable` wraps content in a shared unconstrained frame with no growth.
+- Rectangular `Pressable` targets wrap content in a shared unconstrained frame with no growth.
   This has the same placement as zero padding and a comparable value policy.
   The eligible subtree consists of plain text and built-in stacks, tracks,
   layers or frames. Reject nested targets, custom policies, adaptive callbacks,
@@ -335,13 +615,47 @@ stay independent.
   than predicting allocator bytes. Two generations may coexist while drawing.
   Dense changes still pay eligibility and comparison costs.
 - `State.cells`, `State.lines` and pointer probes continue to work without
-  a session cache. [Equivalence tests](../tests/integration/test_incremental.py)
+  a session cache. [Equivalence tests](../tests/integration/rendering/test_incremental.py)
   check warm and cleared sessions against those independent snapshots.
   The final cell comparison remains authoritative for terminal output.
 
+### Reusing projected rows and painted cells
+
+For `FullScreen`, separate three questions:
+
+1. Can we skip a pure row builder? Each `PressableRows` and `LazyVStack`
+   factory owns a private token. The projection index uses that token,
+   prefix, ordinal, monochrome mode and focus decoration, and expires on theme changes.
+   Only groups admitted by the current measurement cache survive a draw.
+   Tokens carry no references to closures or models. Rebuilding an application
+   view can still produce equal groups that share a measurement.
+2. Does a fitted proposal change a row? A gapless, top-leading vertical
+   stack with finite width and unconstrained height can directly place
+   targeted or ordinal labels at their natural heights. Check every row:
+   only built-in, single-child frames around text, without vertical minimum,
+   vertical growth or editor state, qualify. Other stacks use normal allocation.
+3. Can we reuse the actual cells? Only copy a complete measured rectangle
+   when box identity, inherited style, layering, theme and base background
+   agree and the destination still contains only the base blank. Check this
+   at the point of painting, before any later overlays. A clipped row or a
+   nonempty backdrop takes the ordinary path. Retain at most 32,768 cells
+   for one generation. Placement can change, including between two scroll
+   origins. Pointer probes always use the current geometry and paint order.
+
+Publish all three indexes only after a successful draw. Neither a session
+snapshot nor an application callback needs to invalidate a region. The
+final frame diff still governs output, independently of reuse.
+
+[Textual's compositor](https://github.com/Textualize/textual/blob/main/src/textual/_compositor.py)
+tracks dirty regions and builds partial updates. [Ratatui's buffer](https://github.com/ratatui/ratatui/blob/main/ratatui-core/src/buffer/buffer.rs)
+compares successive cell grids. [Bubble Tea's renderer](https://github.com/charmbracelet/bubbletea/blob/main/cursed_renderer.go)
+checks view equality, screen bounds and pending terminal work before skipping
+a render. Tubame uses local checks on immutable row values and measured
+bounds. It avoids whole-model equality and application-managed dirty flags.
+
 ### Advanced content and optional adapters
 
-Keep formatting in `content/` and immutable runs in `style/`. The
+Keep formatting in `_content/` and immutable runs in `style/`. The
 architecture check limits content imports to public view and style names.
 Parsers produce spans or compose passive views. Wrapping, clipping and
 theme resolution run once through the ordinary render pipeline.
@@ -367,11 +681,11 @@ theme resolution run once through the ordinary render pipeline.
   links belong to glyphs. Carry destinations from spans through both halves
   of wide cells. This keeps padding inert and allows a destination-only
   change to repaint. Only the terminal encoder emits the control sequence.
-  Each encoded interval is self-contained for incremental repainting.
+  Close each hyperlink at the interval boundary, even if a later run on the same row reopens it.
 
-The [content tests](../tests/integration/test_content.py) cover URL validation,
+The [content tests](../tests/integration/components/test_content.py) cover URL validation,
 clipping, wrapping, monochrome fallback and output boundaries. The
-[log watcher](../examples/log_watch.py) combines a bounded model, a cancellable
+[log watcher](../examples/pulse/log_watch.py) combines a bounded model, a cancellable
 stream and pure content views in both display modes.
 
 ### Component boundaries
@@ -379,30 +693,44 @@ stream and pure content views in both display modes.
 A prototype based on `Text.bind` could handle a shortcut but had no focus
 path. A button supplied a path while imposing its own bracketed label.
 `Pressable` gives a passive subtree one activation target and lets its
-builder render focus. Static typing rejects message-producing children.
-The renderer records ownership after painting the contents, within the
+builder render focus. `ControlState` exposes only the current theme and
+three presentation flags. It carries no routes, commands or application data.
+`Button` uses the public glyph hit area for styled text; other pressables
+use a rectangular target by default. `TextField` delegates to `EditableText`.
+Keep `_widgets` and `_content` limited to exported operations. Static typing rejects message-producing children.
+For rectangles the renderer records ownership after painting the contents, within the
 same clip. This gives an entire table row one target, including gaps.
 
-Use `widgets/forms.py` and `widgets/choice.py` for controlled values,
-`widgets/lists.py` for shared row and viewport composition, and
-`widgets/table.py` and `widgets/tree.py` for their own data contracts.
-Keep modal surfaces in `widgets/dialogs.py`. The architecture test checks
+Build `Form` in `_widgets/forms.py`. Check `View.has_focus_targets` before attaching
+an ordinary Enter binding: a binding with no paths could otherwise fire
+when the entire screen has no focus. Reuse focus groups, binding precedence
+and stack layout. `Field` composes public views; feedback has no interaction
+state. [Form tests](../tests/integration/components/test_forms.py) cover
+nested forms, disabled children, modal isolation and message types.
+[The route example](../examples/gallery/trip.py) keeps cross-field checks
+in one pure function shared by the update and view.
+
+Use `_widgets/forms.py` and `_widgets/choice.py` for controlled values,
+`_widgets/lists.py` for shared row and viewport composition, and
+`_widgets/table.py` and `_widgets/tree.py` for their own data contracts.
+Keep modal surfaces in `_widgets/dialogs.py`. The architecture test checks
 imports from sibling packages against the public exports. The custom card
-in [component tests](../tests/integration/test_components.py) exercises
+in [component tests](../tests/integration/components/test_components.py) exercises
 focus, adaptive content, padding, scope, mapping and mouse activation
-without renderer access. The [CSV viewer](../examples/csv_viewer.py)
+without renderer access. The [CSV viewer](../examples/workbench/csv_viewer.py)
 exercises keyed rows, sorting and modal restoration in both terminal modes.
 
 ### Rendering boundaries
 
-Start new decoration work in `widgets/decoration.py`. A control belongs in `view/controls.py`
-only if it consumes input. Add a layout policy for a new allocation rule,
+Start new decoration work in `_widgets/decoration.py`. A control belongs in `_view/controls.py`
+only when the public primitives cannot express its input behavior.
+First try a composition in `_widgets` and verify equivalent user code. Add a layout policy for a new allocation rule,
 and add a rendering primitive only when existing elements cannot express its
 geometry. Keep names and concrete color values in `style/`; platform escape
 codes belong exclusively to the terminal layer. Style modifiers and theme
 resolution must preserve the message type, focus path and glyph dimensions.
 
-The [architecture checks](../tests/integration/test_architecture.py) verify
+The [architecture checks](../tests/contracts/test_architecture.py) verify
 top-level import directions and mirrored unit-test paths. Update the dependency
 allowlist and this table together when introducing a new boundary. Test a new
 style with a headless cell assertion, a plain-text assertion and an encoding
@@ -420,16 +748,42 @@ exposing a nested runtime state.
 Separate the stable control path from the temporary path of child indices in
 a measured tree. The first survives reorder; the second is valid only for
 that projection. Build controls and geometry together to prevent mismatches.
-Do not parse rendered text to locate the cursor or focus. Map changes message
-delivery without changing geometry. Scope changes paths without changing
-messages. A layout modifier wraps a subtree without changing its control IDs.
+Do not parse rendered text to locate the cursor or focus. `View.map` changes message
+delivery without changing geometry. `View.scope` changes paths without
+changing messages. The `Scope` helper applies both. A layout modifier wraps a subtree without changing its control IDs.
+
+### Focus and editing
+
+Store the current view, theme and modal history in private session data.
+Keep one return path per modal path in the route table. On each transition
+compare the old and new modal stacks by longest common prefix. Pop before
+pushing replacements. Intermediate layers introduced in a single step
+have never been active and start with no saved selection. Preserve only
+the top route table for dispatch. An inactive subtree keeps its geometry
+and an unmatchable prefix for hit testing. Preserve row projections when
+disabling a collection.
+
+Consume the final scoped `request_focus` synchronously after constructing
+the next view. Reuse `Command` composition to lift it across boundaries;
+the task scheduler only sees finite operations. This keeps ordinary
+updates as pairs and avoids encoding transient intent in the model.
+
+Supply the last usable viewport for live key events. Without dimensions,
+headless and suspended sessions can still edit by logical line. On a plain
+vertical arrow in an active multiline control, resolve geometry lazily,
+after priority bindings. Use the final width proposal at the editor leaf.
+For a primary press, reuse the clipped paint probe to resolve local coordinates.
+Track original string indices across NFC composition. Account for the visible
+marker cell when translating between columns and insertion offsets. Verify
+against rendering every possible prefix independently, including a wide
+glyph at the right edge. Keep source offsets on grapheme boundaries.
 
 ### Input design and alternatives
 
 The first prototype tried parent-first shortcut handling. With a parent
 binding for `q`, a focused query field lost the character. A control-first
 trial kept the text editable. Priority bindings provide an explicit override.
-Keep the order covered by [routing tests](../tests/unit/view/test_routing.py).
+Keep the order covered by [routing tests](../tests/unit/_view/test_routing.py).
 `None` from a handler means unhandled, a `Reply` without a message consumes
 an event locally, and `Reply(Emit(None))` delivers a real application message.
 
@@ -439,7 +793,7 @@ The design draws on these specific examples:
   decodes physical events into user-defined messages. Tubame keeps terminal
   escape parsing in the driver and message selection in the view.
 - [SwiftUI FocusState](https://developer.apple.com/documentation/swiftui/focusstate)
-  provides programmatic focus. Here a changed model request is reconciled
+  provides programmatic focus. Here a one-shot command is reconciled
   with the paths of the rebuilt immutable view.
 - [Textual's binding chain](https://github.com/Textualize/textual/blob/main/src/textual/app.py)
   motivates separate priority and ordinary bindings. Tubame records the
@@ -487,9 +841,9 @@ The receipt is resolved on dequeue; the synchronous transition, reconciliation
 and draw complete before the source gets another turn. This bounds source
 backlog without dropping individual stream values or blocking input callbacks.
 [Work tests](../tests/unit/test__work.py) exercise a 10,000-value producer,
-key reuse and stale completions. [Driver tests](../tests/integration/test_subscriptions.py)
+key reuse and stale completions. [Driver tests](../tests/integration/application/test_subscriptions.py)
 exercise virtual time, exhaustion, failure and cleanup. The
-[system monitor](../examples/monitor.py) keeps measurements outside `view`
+[system monitor](../examples/pulse/monitor.py) keeps measurements outside `view`
 and `update`; its OS-specific probes are local to the example.
 
 ### Inline height changes
@@ -527,7 +881,7 @@ number of lines that scrolled or an end-to-end timing benchmark.
 
 **Decision.** Use the current measured height for layout and keep the
 largest physical reservation since entry or the last physical resize.
-`app.py` measures at the usable width. Automatic rendering passes the
+`_app.py` measures at the usable width. Automatic rendering passes the
 measured box to `_render/paint.py` so ordinary content does not require a
 second layout pass. `State.size` and `State.cells` reproduce the current
 frame without needing any terminal history. A fixed height still proposes
@@ -542,8 +896,8 @@ and reservation only after the write succeeds. On exit, `keep=True`
 advances by the final used rows; `keep=False` clears the whole reservation.
 This requires neither cursor queries nor synchronized output.
 
-The [growth driver](../tests/integration/growth_app.py) and
-[tmux tests](../tests/integration/test_tmux.py) check bottom-of-screen
+The [growth driver](../tests/integration/terminal/apps/growth_app.py) and
+[tmux tests](../tests/integration/terminal/test_tmux.py) check bottom-of-screen
 growth, clipped and fixed modes, rapid delivery, wide glyphs, resize,
 final-frame growth and exceptional exits. The
 [screen tests](../tests/unit/_terminal/test_screen.py) check exact relative
@@ -580,8 +934,8 @@ bottom margin, then reserve the new region after the burst. A whole-screen
 erase at the top of a primary screen can push its contents into history.
 Never clear scrollback to conceal an old frame.
 
-Use the deterministic [resize application](../tests/integration/resize_app.py)
-and [emulator tests](../tests/integration/test_tmux.py) to compare the entire
+Use the deterministic [resize application](../tests/integration/terminal/apps/resize_app.py)
+and [emulator tests](../tests/integration/terminal/test_tmux.py) to compare the entire
 visible pane, including empty rows and the shell prefix. Check absolute cursor
 position, alternate-screen state, bottom-right background and teardown.
 Exercise both settled steps and bursts without waiting between steps. Query
@@ -646,9 +1000,12 @@ Work in order. Each milestone adds its own tests; later milestones retain them.
 
 ## Release boundary
 
+The [v1.0 architecture review](architecture-review.md) records proposals
+and acceptance criteria for the next iteration.
+
 The [contribution checks](../CONTRIBUTING.md#development-checks), positive
 and negative typing fixtures, and the acceptance matrix are required for
-v0.8. An emulator test cannot establish physical terminal glyph widths.
+v0.25. An emulator test cannot establish physical terminal glyph widths.
 Record the platform, terminal, Python version and limitations of manual checks.
 Document any unsupported behavior in the release notes. Expand the public
 contract only through an explicit change to the specification.

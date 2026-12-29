@@ -13,8 +13,12 @@
 - Treat the two working-record directories as experiments. Do not import them
   from the package, tests or maintained examples. Do not overwrite old records
   when changing an accepted decision.
-- Mirror source paths in `tests/unit/` as `test_<stem>.py`. Put workflows
-  spanning modules and terminal tests in `tests/integration/`. Keep applications
-  in `examples/` on the public API. Follow the module ownership guide.
+- Mirror source paths in `tests/unit/` as `test_<stem>.py`. Group framework
+  workflows by subsystem under `tests/integration/`. Put application tests
+  in `tests/examples/<name>/`, including terminal scenarios. Mark terminal
+  tests with `terminal` and tmux tests additionally with `tmux`. Share helpers
+  in `tests/support/`. Keep contracts under `tests/contracts/` and benchmark
+  tooling tests under `tests/benchmarks/`. Use only the public API in
+  `examples/<name>/`. Follow the module ownership guide.
 - Keep user-visible behavior, documentation and tests in sync. Report the
   checks actually run and any limitations that remain.

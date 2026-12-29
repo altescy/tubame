@@ -88,3 +88,43 @@ def test_eof_is_not_acceptance() -> None:
     app = App[int, str](initial=0, view=lambda _: Button("go", "Go", on_press="go"), update=lambda n, _: Done(n))
     with pytest.raises(EOFError):
         asyncio.run(drive(app, app.start(), lambda _: None, eof))
+
+
+def test_wheel_bursts_preserve_fifo_and_binding_delivery() -> None:
+    from tubame import FullScreen, Mouse, MouseButton, ScrollView, Size, State, Step, Text, View
+    from tubame._app import Renderer
+
+    size = Size(12, 4)
+    down = Mouse(0, 0, MouseButton.WHEEL_DOWN)
+    up = Mouse(0, 0, MouseButton.WHEEL_UP)
+
+    @contextmanager
+    def inputs(put: Callable[[Input | End], None]) -> Generator[None]:
+        for event in [down] * 7 + [up, Mouse(0, 1, MouseButton.WHEEL_UP), Key("q")]:
+            put(event)
+        yield
+
+    def run(content: View[str], *, messages: int = 0) -> list[int]:
+        app = App[int, str](
+            initial=0,
+            view=lambda _: content.bind(Key("q"), "quit"),
+            update=lambda n, msg: Done(n) if msg == "quit" else (n + 1, none()),
+        )
+        renderer = Renderer()
+        steps: list[int] = []
+
+        def draw(s: State[int, str]) -> None:
+            renderer.render(s, FullScreen(mouse=True), 12, 4)
+
+        def pointer(s: State[int, str], event: Mouse, count: int) -> Step[int, str]:
+            steps.append(count)
+            return renderer.pointer(app, s, event, size, count)
+
+        assert asyncio.run(drive(app, app.start(), draw, inputs, mouse=pointer)) == messages
+        return steps
+
+    rows = ScrollView(Text("\n".join(map(str, range(50)))), height=4)
+    assert run(rows) == [6, 1, 1, 1]
+    assert run(ScrollView(rows.scope("inner"), height=3)) == [1] * 9
+    bound = ScrollView(Button("item", "Item", on_press="hit").bind(MouseButton.WHEEL_DOWN, "hit"), height=4)
+    assert run(bound, messages=7) == [1] * 9

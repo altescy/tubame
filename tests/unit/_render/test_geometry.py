@@ -76,3 +76,38 @@ def test_repeated_intrinsic_offers_share_opaque_child_measurements() -> None:
     box = solve(root, Proposal(40), fit_height=8)
     assert box.plan.slots[1].x == 13
     assert offers.count(Proposal()) == offers.count(Proposal(None, 1)) == 1
+
+
+def test_natural_framed_rows_match_ordinary_stack_allocation() -> None:
+    from tubame import Alignment, Theme
+    from tubame._render.paint import plain, raster
+    from tubame.layout import expand, frame
+
+    stack = Stack("y")
+
+    def generic(p: Proposal, children: tuple[Child, ...]) -> Plan:
+        return stack(p, children)
+
+    rows = tuple(
+        Group(
+            expand(),
+            (
+                Group(
+                    frame(height=height, max_width=7, alignment=Alignment.bottom_trailing),
+                    (Text((Span("日a\nbcdef"),)),),
+                ),
+            ),
+            target=(str(height),),
+        )
+        for height in (0, 1, 2, 5, None)
+    )
+    for width in (0, 1, 2, 4, 10):
+        natural = Tree(Group(stack, rows))
+        reference = Tree(Group(generic, rows))
+        a = solve(natural.root, Proposal(width))
+        b = solve(reference.root, Proposal(width))
+        assert a.plan.size == b.plan.size
+        assert [s.y for s in a.plan.slots] == [s.y for s in b.plan.slots]
+        assert plain(raster(natural, a, a.plan.size, Theme(), fill=False)) == plain(
+            raster(reference, b, b.plan.size, Theme(), fill=False)
+        )

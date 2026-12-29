@@ -1,0 +1,80 @@
+name: Performance
+on:
+  pull_request:
+  workflow_dispatch:
+  schedule:
+    - cron: "23 4 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  replay:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.13", "3.14"]
+    env:
+      UV_PYTHON: ${{ matrix.python }}
+      PYTHONHASHSEED: "0"
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@v6
+      - run: |
+          uv python install "$UV_PYTHON"
+          uv sync --frozen
+          mkdir -p .benchmarks
+      - name: Measure candidate
+        run: |
+          uv run --frozen python -m benchmarks replay --samples 20 --output .benchmarks/head.json | tee .benchmarks/head.txt
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          cat .benchmarks/head.txt >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+        shell: bash
+      - uses: actions/checkout@v4
+        if: github.event_name == 'pull_request'
+        with:
+          ref: ${{ github.event.pull_request.base.sha }}
+          path: baseline
+          persist-credentials: false
+      - name: Compare the same harness on the same runner
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          if [[ ! -f baseline/examples/review/main.py || ! -f baseline/src/tubame/_runtime.py ]]; then
+            echo 'Base predates the Review workload. Recorded candidate only.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          cp -R benchmarks "$RUNNER_TEMP/"
+          (
+            cd "$RUNNER_TEMP"
+            export PYTHONPATH="$GITHUB_WORKSPACE/baseline/src:$GITHUB_WORKSPACE/baseline"
+            "$GITHUB_WORKSPACE/.venv/bin/python" -m benchmarks replay --samples 20 \
+              --output "$GITHUB_WORKSPACE/.benchmarks/base.json"
+          )
+          uv run --frozen python -m benchmarks compare-replay .benchmarks/{base,head}.json | tee .benchmarks/comparison.txt
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+          cat .benchmarks/comparison.txt >> "$GITHUB_STEP_SUMMARY"
+          echo '```' >> "$GITHUB_STEP_SUMMARY"
+      - name: Sample tails, scale, memory and terminal response
+        if: github.event_name != 'pull_request'
+        run: |
+          if ! command -v tmux; then sudo apt-get update && sudo apt-get install -y tmux; fi
+          for size in 80x24 120x40 160x50 240x80; do
+            uv run --frozen python -m benchmarks replay --width "${size%x*}" --height "${size#*x}" \
+              --samples 100 --memory --output ".benchmarks/$size.json"
+          done
+          uv run --frozen python -m benchmarks soak --steps 2000 --output .benchmarks/soak.json
+          for backend in pty tmux; do
+            uv run --frozen python -m benchmarks terminal "$backend" --output ".benchmarks/$backend.json"
+          done
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: performance-${{ matrix.python }}-${{ github.sha }}-${{ github.run_attempt }}
+          path: .benchmarks/*
+          retention-days: 90

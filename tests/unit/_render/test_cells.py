@@ -14,7 +14,7 @@ def test_normalization_sanitization_and_width() -> None:
     assert wrap("界", Proposal(1)) == ("?",)
     assert wrap("界", Proposal(0)) == ()
     assert wrap("x\u2028\x00\u200d", Proposal()) == ("x???",)
-    assert list(glyphs("a日·\u0301")) == [("a", 1), ("日", 2), ("·", 1), ("\u0301", 0)]
+    assert list(glyphs("a日·\u0301")) == [("a", 1), ("日", 2), ("·\u0301", 1)]
 
 
 def test_plain_runs_match_explicit_styles_across_wrap_boundaries() -> None:
@@ -45,3 +45,16 @@ def test_clipped_ascii_with_controls_and_unicode_scratch_limit() -> None:
     assert "".join(g.text for g in lines[0]) == "xa?"
     distinct = "".join(chr(0x4E00 + i) for i in range(160))
     assert wrap(distinct * 2, Proposal(320)) == (distinct, distinct)
+
+
+def test_cluster_uses_the_first_span_and_never_splits() -> None:
+    ink = Style(italic=True)
+    rows = wrap_spans((Span("a👨", ink), Span("‍"), Span("💻🇯"), Span("🇵")), Proposal(2))
+    assert [[glyph.text for glyph in row] for row in rows] == [["a"], ["👨‍💻"], ["🇯🇵"]]
+    assert rows[1][0].style == ink
+    assert wrap("👍🏽", Proposal(1)) == ("?",)
+
+
+def test_emoji_presentation_uses_two_cells() -> None:
+    assert list(glyphs("☀️")) == [("☀️", 2)]
+    assert wrap("☀️x", Proposal(2)) == ("☀️", "x")

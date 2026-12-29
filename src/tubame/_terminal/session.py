@@ -11,7 +11,7 @@ from collections.abc import Callable, Generator
 from contextlib import contextmanager
 
 from .._events import End, Resize
-from ..events import Input
+from .._input import Input
 from ..style import ColorDepth
 from .ansi import detect
 from .input import Decoder
@@ -21,6 +21,20 @@ _ESCAPE_SECONDS = 0.05
 # Leave the primary screen clear during a drag, including terminal multiplexer resize batches.
 _INLINE_QUIET_SECONDS = 0.3
 _owners: set[str] = set()
+_owner_lock = threading.Lock()
+
+
+@contextmanager
+def _reserve(name: str) -> Generator[None]:
+    with _owner_lock:
+        if name in _owners:
+            raise RuntimeError("terminal is already in use")
+        _owners.add(name)
+    try:
+        yield
+    finally:
+        with _owner_lock:
+            _owners.remove(name)
 
 
 def write_all(fd: int, text: str) -> None:
@@ -43,6 +57,11 @@ def streams() -> tuple[int, int, os.terminal_size]:
         raise RuntimeError("interactive terminal required") from exc
 
 
+def resolve_color_depth(requested: ColorDepth | None) -> ColorDepth:
+    """Resolve the terminal palette once before measuring the initial view."""
+    return detect(os.environ, requested)
+
+
 @contextmanager
 def screen(
     reader: int,
@@ -54,32 +73,26 @@ def screen(
     color_depth: ColorDepth | None = None,
     mouse: bool = False,
 ) -> Generator[Screen]:
-    name = os.ttyname(reader)
-    if name in _owners:
-        raise RuntimeError("terminal is already in use")
-    surface = Screen(
-        lambda text: write_all(writer, text),
-        height,
-        full=full,
-        keep=keep,
-        mouse=mouse,
-        depth=detect(os.environ, color_depth),
-    )
-    saved = termios.tcgetattr(reader)
-    sys.stdout.flush()
-    _owners.add(name)
-    try:
-        tty.setcbreak(reader, termios.TCSANOW)
+    with _reserve(os.ttyname(reader)):
+        surface = Screen(
+            lambda text: write_all(writer, text),
+            height,
+            full=full,
+            keep=keep,
+            mouse=mouse,
+            depth=color_depth if color_depth is not None else resolve_color_depth(None),
+        )
+        saved = termios.tcgetattr(reader)
+        sys.stdout.flush()
         try:
-            surface.enter()
-            yield surface
+            tty.setcbreak(reader, termios.TCSANOW)
+            try:
+                surface.enter()
+                yield surface
+            finally:
+                surface.leave()
         finally:
-            surface.leave()
-    finally:
-        try:
             termios.tcsetattr(reader, termios.TCSAFLUSH, saved)
-        finally:
-            _owners.remove(name)
 
 
 @contextmanager

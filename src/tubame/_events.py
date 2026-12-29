@@ -2,8 +2,6 @@
 
 from dataclasses import dataclass
 
-type Path = tuple[str, ...]
-
 
 @dataclass(frozen=True, slots=True)
 class Emit[M]:

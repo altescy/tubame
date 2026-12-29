@@ -4,10 +4,13 @@ from collections.abc import Callable, Iterator
 from dataclasses import dataclass, field, replace
 from functools import cache
 
-from ..layout import Child, FrameLayout, Layout, Plan, Proposal, Size, Slot, Stack, Tracks, cap
-from ..layout.composition import natural_tracks
-from ..style import Border, Span, Style
+from ..layout import Alignment, Child, Layout, Plan, Proposal, Size, Slot, Stack, Tracks, cap
+from ..layout._bounds import Bounds, FrameLayout
+from ..layout._composition import natural_tracks
+from ..style import Border, RichText, Span, Style
+from .caret import Editor
 from .cells import Line, columns, wrap
+from .history import History
 
 
 @dataclass(frozen=True, slots=True)
@@ -23,6 +26,7 @@ class Text:
     style: Style = field(default_factory=Style)
     target: tuple[str, ...] | None = None
     caret: int | None = None
+    editor: Editor | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -51,6 +55,46 @@ class Group:
     style: Style = field(default_factory=Style)
     outline: Outline | None = None
     target: tuple[str, ...] | None = None
+    ordinal: int | None = None
+
+
+@dataclass(frozen=True, slots=True)
+class Position:
+    """A control's top relative to one enclosing scroll, in terminal lines."""
+
+    path: tuple[str, ...]
+    depth: int
+    row: int
+
+
+type PaneKey = tuple[tuple[str, ...], tuple[int, ...], int | None]
+
+
+@dataclass(frozen=True, slots=True)
+class Pan:
+    """A manual origin, relative to a keyed row for virtual windows."""
+
+    key: PaneKey
+    offset: int | None
+    anchor: Position | None = None
+    index: int = 0
+
+
+@dataclass(frozen=True, slots=True)
+class ClipInfo:
+    key: PaneKey
+    depth: int | None
+    before: bool = False
+    after: bool = False
+    windowed: bool = False
+    ordinal: bool = False
+
+
+@dataclass(frozen=True, slots=True)
+class Lazy:
+    count: int
+    rows: Callable[[int, int], Group]
+    index: int = 0
 
 
 @dataclass(frozen=True, slots=True)
@@ -60,16 +104,22 @@ class Window:
     first: int
     full: Callable[[], "Tree"]
     batches: Callable[[], Iterator[Group]] | None = None
+    last: bool = False
 
 
 @dataclass(frozen=True, slots=True)
 class Scroll:
-    child: "Tree"
+    child: "Tree | History"
     height: int
     offset: int | None
     follow: bool
     style: Style = field(default_factory=Style)
     window: Window | None = None
+    position: Position | None = None
+    depth: int | None = None
+    pane: PaneKey | None = None
+    manual: bool = False
+    lazy: Lazy | None = None
 
 
 type Element = Text | Stretch | Spacer | Group | Scroll
@@ -91,22 +141,89 @@ class Box:
     outline: Outline | None = None
     caret_row: int | None = None
     first_child: int = 0
+    editor: tuple[Editor, int | None] | None = None
+    position: Position | None = None
+    clip: ClipInfo | None = None
+
+
+def shift(box: Box, delta: int) -> Pan | None:
+    """Move in physical lines. An omitted neighbor is still scrollable."""
+    info = box.clip
+    assert info is not None
+    child = box.children[0]
+    top = -box.plan.slots[0].y
+    limit = max(0, child.plan.size.height - box.plan.size.height)
+    target = top + delta
+    if not info.before:
+        target = max(0, target)
+    if not info.after:
+        target = min(limit, target)
+    if target == top:
+        return None
+    if info.ordinal and child.children:
+        row = 0
+        for i, slot in enumerate(child.plan.slots):
+            if slot.y > target:
+                break
+            row = i
+        return Pan(info.key, target - child.plan.slots[row].y, index=child.first_child + row)
+    anchor = None
+    if info.windowed and info.depth is not None:
+        # Keep the nearest measured row, even for a step beyond this slice.
+        for slot, row in zip(child.plan.slots, child.children, strict=True):
+            if row.target is not None:
+                anchor = Position(row.target, info.depth, slot.y - target)
+                if slot.y + row.plan.size.height > target:
+                    break
+    return Pan(info.key, target, anchor)
+
+
+def _visible_position(box: Box, depth: int, top: int, height: int) -> Position | None:
+    """Remember an actually visible target after clipping, including at either edge."""
+    if top >= height or top + box.plan.size.height <= 0:
+        return None
+    if box.target is not None and box.target[0]:
+        return Position(box.target, depth, top)
+    for slot, child in zip(box.plan.slots, box.children, strict=True):
+        found = _visible_position(child, depth, top + slot.y, height)
+        if found is not None:
+            return found
+    return None
+
+
+def _leaf(box: Box, selected: tuple[int, ...]) -> tuple[int, Box]:
+    y = 0
+    for index in selected:
+        index -= box.first_child
+        y += box.plan.slots[index].y
+        box = box.children[index]
+    return y, box
+
+
+def _locate(box: Box, path: tuple[str, ...]) -> int | None:
+    if box.target == path:
+        return 0
+    for slot, child in zip(box.plan.slots, box.children, strict=True):
+        y = _locate(child, path)
+        if y is not None:
+            return slot.y + y
+    return None
+
+
+def _start(box: Box, height: int, selected: tuple[int, ...] | None, offset: int) -> int:
+    if selected is None:
+        return offset
+    y, leaf = _leaf(box, selected)
+    if leaf.caret_row is not None:
+        y += leaf.caret_row
+    bottom = y + (1 if leaf.caret_row is not None else leaf.plan.size.height)
+    return min(y, max(offset, bottom - height))
 
 
 def viewport(box: Box, height: int, selected: tuple[int, ...] | None, offset: int = 0, *, reserve: bool = False) -> Box:
     """Clip a measured subtree. Inner viewports already expose their translated slots."""
     width = box.plan.size.width
-    start = offset
-    if selected is not None:
-        y, leaf = 0, box
-        for index in selected:
-            index -= leaf.first_child
-            y += leaf.plan.slots[index].y
-            leaf = leaf.children[index]
-        if leaf.caret_row is not None:
-            y += leaf.caret_row
-        bottom = y + (1 if leaf.caret_row is not None else leaf.plan.size.height)
-        start = min(y, max(offset, bottom - height))
+    start = _start(box, height, selected, offset)
     start = max(0, min(start, box.plan.size.height - height))
     extent = height if reserve else min(height, box.plan.size.height)
     return Box(Plan(Size(width, extent), (Slot(0, -start, Proposal(width)),)), children=(box,))
@@ -132,7 +249,7 @@ def _plain_width(node: Element) -> int | None:
     elements that offer preserves the width; custom policies need both passes.
     """
     if isinstance(node, Text):
-        return max(map(columns, wrap(node.spans, Proposal())), default=0)
+        return max(map(columns, wrap(node.spans, Proposal(), isolated=node.editor is not None)), default=0)
     if isinstance(node, Group):
         layout = node.layout
         if (
@@ -175,9 +292,26 @@ type Reuse = Callable[[Group, Proposal, Callable[[Group, Proposal], Box]], Box]
 
 
 def needs_refit(root: Element, box: Box, height: int) -> bool:
-    """Use spare height, or refit a tail follower before clipping its last rows."""
+    """Refit root scrolls before clipping so their visible height is the actual limit."""
     natural = box.plan.size.height
-    return natural < height or (natural > height and isinstance(root, Scroll) and root.offset is None)
+    return natural < height or (natural > height and isinstance(root, Scroll))
+
+
+def _simple_row(node: Element) -> bool:
+    """Does offering the natural height leave this entire row unchanged?"""
+    while isinstance(node, Group):
+        layout = node.layout
+        if (
+            type(layout) is not FrameLayout
+            or len(node.children) != 1
+            or type(layout.x) is not Bounds
+            or type(layout.y) is not Bounds
+            or layout.y.minimum
+            or layout.y.grow
+        ):
+            return False
+        node = node.children[0]
+    return isinstance(node, Text) and node.editor is None and node.caret is None
 
 
 def solve(root: Element, proposal: Proposal, *, reuse: Reuse | None = None, fit_height: int | None = None) -> Box:
@@ -208,6 +342,10 @@ def solve(root: Element, proposal: Proposal, *, reuse: Reuse | None = None, fit_
         if isinstance(node, Scroll):
             # Every scroll reserves its own height and offers the content
             # unbounded height. Neither the outer height nor offset changes width.
+            if isinstance(node.child, History):
+                return Size(node.child.natural.width, cap(node.height, height))
+            if node.lazy is not None:
+                return build(key, Proposal(None, height)).plan.size
             if node.window is None:
                 root = node.child.root
                 nodes[id(root)] = root
@@ -235,7 +373,65 @@ def solve(root: Element, proposal: Proposal, *, reuse: Reuse | None = None, fit_
         assert isinstance(node, Scroll) and node.window is not None
         return node.window.full()
 
+    def lazy_scroll(node: Scroll, p: Proposal, lazy: Lazy) -> Box:
+        """Measure enough passive rows to prove both edges and the final width."""
+        height = cap(node.height, p.height)
+        index = min(lazy.index, max(0, lazy.count - 1))
+        distance = node.offset or 0
+        if node.offset is None:
+            first = max(0, lazy.count - height)
+            stop = lazy.count
+        else:
+            first = max(0, index + min(0, distance))
+            stop = min(lazy.count, index + max(0, distance) + height)
+            if stop == lazy.count:
+                first = min(first, max(0, stop - height))
+        if p.width is None:
+            first, stop = 0, lazy.count
+
+        def measure(start: int, end: int) -> tuple[Box, int]:
+            body = visit(lazy.rows(start, end), Proposal(p.width))
+            if node.offset is None:
+                return body, body.plan.size.height
+            origin = body.plan.slots[index - start].y if start <= index < end else 0
+            return body, origin + distance
+
+        child, top = measure(first, stop)
+        # A row may be empty or narrower than its proposal. Never infer a
+        # hidden extent or width when the visible slice cannot establish it.
+        if (first or stop < lazy.count) and (
+            child.plan.size.width != p.width
+            or (first and (top < 0 or child.plan.size.height < height))
+            or (stop < lazy.count and max(0, top) + height > child.plan.size.height)
+        ):
+            first, stop = 0, lazy.count
+            child, top = measure(first, stop)
+        clipped = viewport(replace(child, first_child=first), height, None, top, reserve=True)
+        info = ClipInfo(node.pane, None, first > 0, stop < lazy.count, ordinal=True) if node.pane is not None else None
+        return replace(clipped, style=node.style, clip=info)
+
+    def log_scroll(node: Scroll, p: Proposal, history: History) -> Box:
+        height = cap(node.height, p.height)
+        size = history.measure(p.width)
+        limit = max(0, size.height - height)
+        top = limit if node.offset is None else min(limit, node.offset)
+        offer = Proposal(p.width)
+        slots: list[Slot] = []
+        boxes: list[Box] = []
+        for y, entry in history.visible(p.width, size, top, height):
+            slots.append(Slot(0, y, offer))
+            boxes.append(visit(Text(RichText(entry).spans), offer))
+        # Keep the full extent for wheel, page and relative scroll requests.
+        body = Box(Plan(size, tuple(slots)), children=tuple(boxes))
+        clipped = viewport(body, height, None, top, reserve=True)
+        info = ClipInfo(node.pane, None) if node.pane is not None else None
+        return replace(clipped, style=node.style, clip=info)
+
     def scroll(key: int, node: Scroll, p: Proposal) -> Box:
+        if isinstance(node.child, History):
+            return log_scroll(node, p, node.child)
+        if node.lazy is not None:
+            return lazy_scroll(node, p, node.lazy)
         height = cap(node.height, p.height)
         offer = Proposal(p.width)
         tree = node.child
@@ -244,8 +440,39 @@ def solve(root: Element, proposal: Proposal, *, reuse: Reuse | None = None, fit_
             # A parent can probe intrinsic width even on a finite terminal.
             tree = complete(key)
         child = visit(tree.root, offer)
+
+        def origin(box: Box) -> int:
+            if node.position is not None:
+                y = _locate(box, node.position.path)
+                if y is not None:
+                    return y - node.position.row
+            return box.plan.size.height if node.offset is None else node.offset
+
         if window is not None and tree is node.child:
-            if _covers(child, tree.selected, window.first, p.width, height):
+            if node.manual and node.position is None:
+                covered = (
+                    child.plan.size.width == p.width
+                    and child.plan.size.height >= height
+                    and ((window.last and node.offset is None) or (window.first == 0 and node.offset == 0))
+                )
+            elif node.position is None:
+                covered = _covers(child, tree.selected, window.first, p.width, height)
+            else:
+                # Both omitted ends must lie outside the unclamped clip.
+                start = _start(child, height, None if node.manual else tree.selected, origin(child))
+                covered = (
+                    child.plan.size.width == p.width
+                    and (window.first == 0 or start >= 0)
+                    and (
+                        window.first == 0
+                        or node.offset is None
+                        or _locate(child, node.position.path) is not None
+                        or _covers(child, tree.selected, window.first, p.width, height)
+                    )
+                    and (window.last or max(0, start) + height <= child.plan.size.height)
+                    and (window.first == 0 or child.plan.size.height >= height)
+                )
+            if covered:
                 child = replace(child, first_child=window.first)
             else:
                 tree = complete(key)
@@ -253,23 +480,47 @@ def solve(root: Element, proposal: Proposal, *, reuse: Reuse | None = None, fit_
         selected = tree.selected if node.follow else None
         if selected is not None and child.first_child:
             selected = (selected[0] + child.first_child,)
-        clipped = viewport(
-            child, height, selected, child.plan.size.height if node.offset is None else node.offset, reserve=True
-        )
-        return Box(clipped.plan, children=clipped.children, style=node.style)
+        clipped = viewport(child, height, selected, origin(child), reserve=True)
+        position = None
+        if selected is not None and node.depth is not None:
+            y, leaf = _leaf(child, selected)
+            if leaf.target is not None:
+                position = Position(leaf.target, node.depth, y + clipped.plan.slots[0].y)
+        info = None
+        if node.pane is not None:
+            sliced = window is not None and tree is node.child
+            info = ClipInfo(
+                node.pane,
+                node.depth,
+                bool(sliced and window and window.first),
+                bool(sliced and window and not window.last),
+                window is not None,
+            )
+        if node.manual and node.depth is not None:
+            position = _visible_position(child, node.depth, clipped.plan.slots[0].y, height)
+        return Box(clipped.plan, children=clipped.children, style=node.style, position=position, clip=info)
 
     @cache
     def build(key: int, p: Proposal) -> Box:
         node = nodes[key]
         if isinstance(node, Text):
-            rows = wrap(node.spans, p)
+            rows = wrap(node.spans, p, isolated=node.editor is not None)
             width = max(map(columns, rows), default=0)
             caret_row = None
             if node.caret is not None and rows:
-                prefix = node.spans[0].text[: node.caret + 1]
-                caret_row = len(wrap((Span(prefix),), p)) - 1
+                prefix = (
+                    node.editor.parts(through_marker=True)
+                    if node.editor
+                    else (Span(node.spans[0].text[: node.caret + 1]),)
+                )
+                caret_row = len(wrap(prefix, p, isolated=node.editor is not None)) - 1
             return Box(
-                Plan(Size(width, len(rows)), ()), rows, style=node.style, target=node.target, caret_row=caret_row
+                Plan(Size(width, len(rows)), ()),
+                rows,
+                style=node.style,
+                target=node.target,
+                caret_row=caret_row,
+                editor=(node.editor, p.width) if node.editor else None,
             )
         if isinstance(node, Stretch):
             width = node.natural if p.width is None else p.width
@@ -279,11 +530,41 @@ def solve(root: Element, proposal: Proposal, *, reuse: Reuse | None = None, fit_
             return scroll(key, node, p)
         if isinstance(node, Spacer):
             return Box(Plan(Size(0, 0), ()))
-        if reuse is not None and node.target is not None:
+        if reuse is not None and (node.target is not None or node.ordinal is not None):
             return reuse(node, p, group)
         return group(node, p)
 
     def group(node: Group, p: Proposal) -> Box:
+        # A gapless list of simple framed labels cannot redistribute height
+        # in an unconstrained vertical stack. Avoid measuring every row again
+        # with its own natural height as the limit.
+        if (
+            type(node.layout) is Stack
+            and node.layout.axis == "y"
+            and not node.layout.gap
+            and node.layout.alignment is Alignment.top_leading
+            and p.height is None
+            and p.width is not None
+            and node.children
+            and all(
+                isinstance(c, Group) and (c.target is not None or c.ordinal is not None) and _simple_row(c)
+                for c in node.children
+            )
+        ):
+            boxes = tuple(visit(c, p) for c in node.children)
+            slots: list[Slot] = []
+            y = width = 0
+            for box in boxes:
+                slots.append(Slot(0, y, p))
+                y += box.plan.size.height
+                width = max(width, box.plan.size.width)
+            return Box(
+                Plan(Size(width, y), tuple(slots)),
+                children=boxes,
+                style=node.style,
+                outline=node.outline,
+                target=node.target,
+            )
         horizontal = type(node.layout) is Stack and node.layout.axis == "x" and p.width is not None
         plan = node.layout(p, tuple(proxy(child, probe=horizontal) for child in node.children))
         if len(plan.slots) != len(node.children):
@@ -294,6 +575,10 @@ def solve(root: Element, proposal: Proposal, *, reuse: Reuse | None = None, fit_
         return Box(plan, children=boxes, style=node.style, outline=node.outline, target=node.target)
 
     try:
+        # A root viewport reserves a known height. Skip an unbounded first
+        # pass when the terminal will immediately refit it to fewer rows.
+        if isinstance(root, Scroll) and fit_height is not None and proposal.height is None:
+            return visit(root, Proposal(proposal.width, fit_height))
         box = visit(root, proposal)
         if fit_height is not None and needs_refit(root, box, fit_height):
             return visit(root, Proposal(proposal.width, fit_height))

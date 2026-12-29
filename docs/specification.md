@@ -1,6 +1,6 @@
-# Tubame v0.8 specification
+# Tubame v0.25 specification
 
-**Status: v0.8 release draft.** The public signatures remain compatible with v0.7.
+**Status: v0.25 API stabilization draft.** Public interfaces may change before release.
 A change to a public contract requires an explicit specification change.
 
 ## 1. Scope
@@ -15,37 +15,48 @@ Tubame covers single-line and multiline editing, buttons, styled text, keyed lis
 responsive grids, overlays, live resize, custom layouts, vertical focus tracking, finite asynchronous commands, subscriptions and
 inline and full-screen operation. Windows, inline mouse input, interactive rich text
 editing, horizontal scrolling, lazy item enumeration,
-persistence and a command-line launcher are outside v0.8.
+persistence and a command-line launcher are outside v0.25.
 
 ## 2. Public surface
 
-Names below are exported from `tubame`. Layout extension types are also
+Only `tubame`, `tubame.layout`, `tubame.style` and `tubame.testing` are public modules.
+The [export index](api.md#supported-imports) lists the supported names.
+Use the documented factories and methods; dataclass storage, generated
+constructors of factory-owned values and private module locations are
+implementation details.
+
+Unless noted, names below are exported from `tubame`. Layout extension types are also
 available from `tubame.layout`. Signatures use `S` for the application model,
 `M` and `N` for message types, `T` for an arbitrary result, `E` for a subtype
-of `Exception`, and `Path` for `tuple[str, ...]`. `Path` is notation here.
+of `Exception`. `FocusPath` is exported by `tubame`.
 `View`, `Command` and `Subscription` are covariant in the message they produce.
 
 ```text
+type FocusPath = tuple[str, ...]
 type Transition[S, M] = tuple[S, Command[M]] | Done[S]
 type Step[S, M]       = tuple[State[S, M], Command[M]] | Done[S]
 
 Done(model: S)
 App(*, initial: S, view: (S) -> View[M], update: (S, M) -> Transition[S, M],
-    theme: Theme = Theme(), color_depth: ColorDepth | None = None,
-    focus: (S) -> Path | None = None,
+    theme: Theme | ((S) -> Theme) = Theme(), color_depth: ColorDepth | None = None,
+    initial_focus: FocusPath | None = None,
     subscriptions: (S) -> Iterable[Subscription[M]] | None = None)
 App.run(mode: Inline | FullScreen) -> S
 async App.run_async(mode: Inline | FullScreen) -> S
 
 App.start() -> State[S, M]
-App.key(state: State[S, M], key: str | Key) -> Step[S, M]
-App.mouse(state: State[S, M], event: Mouse, size: Size) -> Step[S, M]
-App.send(state: State[S, M], msg: M) -> Step[S, M]
+App.snapshot(model: S, *, focus: FocusPath | None = None) -> State[S, M]
+App.key(state: State[S, M], key: str | KeyCode | Key, *, size: Size | None = None) -> Step[S, M]
+App.paste(state: State[S, M], text: str, *, size: Size | None = None) -> Step[S, M]
+App.mouse(state: State[S, M], event: Mouse, *, size: Size) -> Step[S, M]
+App.send(state: State[S, M], msg: M, *, size: Size | None = None) -> Step[S, M]
 State.model: S
-State.focus: Path | None
+State.focus: FocusPath | None
 State.cursor: int | None
+State.selection: tuple[int, int] | None
+State.focus_paths() -> Iterator[FocusPath]
 State.focused(*path: str) -> State[S, M]
-State.hit_test(size: Size, x: int, y: int) -> Path | None
+State.hit_test(size: Size, x: int, y: int) -> FocusPath | None
 State.size(mode: Inline | FullScreen, columns: int, rows: int) -> Size
 State.lines(size: Size) -> tuple[str, ...]
 State.cells(size: Size, *, fill: bool = False) -> Frame
@@ -57,6 +68,103 @@ calling it inside a running event loop raises `RuntimeError` before changing
 the terminal. `run_async` uses the caller's loop. Only one session may own a
 terminal at a time. A state belongs to the application that created it.
 
+### Headless scenarios
+
+Import `Pilot` from `tubame.testing`. It has no dependency on pytest.
+
+```text
+Pilot[S, M](app: App[S, M], *, columns=80, rows=24, mode=FullScreen(mouse=True))
+state: State[S, M]
+done: bool
+size: Size
+lines: tuple[str, ...]
+jobs: tuple[tuple[FocusPath, str | None], ...]
+subscriptions: tuple[Subscription[M], ...]
+resize(columns: int, rows: int)
+press(*keys: str | KeyCode | Key)
+paste(text: str)
+mouse(event: Mouse)
+click(x: int, y: int)
+send(message: M)
+expect_focus(*path: str)
+expect_text(text: str)
+complete(message: M, *, key: str | None=None, path: FocusPath=())
+async run_job(*, key: str | None=None, path: FocusPath=())
+```
+
+Methods return `None`. One mutable pilot starts at `app.start()` and
+keeps immutable snapshots. Every transition receives the current measured
+viewport. Resize validates terminal dimensions before replacing them.
+Lines follow `State.lines`. Each string in `press` represents one decoded
+character. Mouse events require `FullScreen(mouse=True)`; a click is one
+primary press. Each event is delivered separately. On `Done`, snapshot
+the final model with the previous focus preference, clear jobs and sources
+and reject further input with `RuntimeError`. Inspection remains available.
+
+Focus assertions compare the complete active path; no arguments expect
+no focus. Text assertions search rows stripped of trailing whitespace
+and joined by LF. Failures raise `AssertionError` with numbered visible
+lines and interaction state. No terminal is opened.
+
+Record finite jobs in command order. Named jobs replace the previous
+owner at an exact address. Respect local and subtree cancellation.
+Select the oldest waiting job at the given path and key (`None` means
+anonymous). Missing jobs raise `AssertionError`. `complete` consumes the
+job and sends the supplied parent message without executing the factory.
+`run_job` awaits the real factory in the caller's task. Errors propagate
+and consume the job. Replacement, cancellation or session completion
+during the await discards its result without interrupting the caller.
+Running jobs remain listed but cannot be selected twice.
+
+Validate subscription addresses at startup and on continuing steps.
+Keep the original source for an unchanged address and revision, in current
+declaration order. Do not start sources or simulate elapsed time. `send`
+injects a parent message independently of pending jobs and sources.
+
+### API design in the v0.25 draft
+
+This package is unpublished. Choose the clearest interface for each
+operation. Replace superseded entry points directly; update consumers,
+type fixtures and the [API guide](api.md) in the same change.
+
+- Use keyword arguments for `Inline`, `FullScreen`, `Style`, `ResolvedStyle`,
+  `Symbols` and `Theme`. Pass key and mouse modifiers by name. The `size`
+  argument is keyword-only on all four application transitions and required
+  for pointer input.
+- In `tubame.layout`, `Stack(axis, *, gap=0, alignment=Alignment.top_leading)`
+  takes `"x"` or `"y"`. `Tracks(*, columns=None, min_width=20, gap=0,
+  alignment=Alignment.top_leading)` and `Layers(*, alignment=Alignment.center,
+  base_only=False)` share the defaults of `Grid` and `ZStack`. The `frame`,
+  `expand` and `padding` factories return `Layout`. Each requires exactly
+  one child when called. Invalid axes and child counts raise `ValueError`.
+- `View.bind`, `App.key` and `Pilot.press` accept one decoded character,
+  a `KeyCode` or a `Key` per key argument. Normalize characters and named
+  keys through `Key` before dispatch or registration. A string of any
+  other length raises `ValueError`; an unsupported key type raises
+  `TypeError`. `View.bind` also accepts `MouseButton`. Exception messages
+  are diagnostic text; callers should use exception types for control flow.
+
+- `View.scope(name)` prefixes identity. `FocusGroup(name, content, modal=...)`
+  owns directional navigation and optional modal capture. Both add one
+  path segment. `ScrollView(content, height=...)` owns the viewport.
+- `FocusPath` is a tuple of nonempty strings from the outermost scope to
+  the target. `None` means no active target. State exposes the model,
+  focus, insertion cursor and selection. For new snapshots pass `focus` by keyword.
+- Construct views, commands and subscriptions through factories and obtain
+  states from `App`. Applications use `App.key`, `App.mouse`, `App.paste` and `App.send`.
+  Geometry projection, input routing, cached views and delivery envelopes
+  belong to the implementation.
+- `Command.visit` is the single operation enumerator for custom executors.
+  Applications normally return commands to the runtime.
+
+Single-line arguments reject every Python `str.splitlines()` boundary,
+including a trailing separator, with `ValueError`. This covers button
+labels, text field labels and single-line values, border and panel titles,
+badges and individual spinner frames. Empty frames are also invalid.
+Previously badges and titles rejected CR and LF only; spinner frames
+rejected LF only. Use `Text` for multiline display or normalize incoming
+labels before construction. Multiline editors continue to accept LF.
+
 ### State transitions
 
 1. Build the initial view and apply the initial focus request or select the first control.
@@ -67,6 +175,8 @@ terminal at a time. A state belongs to the application that created it.
    of the current focus.
 3. Call `update` once for each delivered message. On `(model, command)`, commit
    the model, rebuild the view, reconcile focus and schedule the command once.
+   For a scroll request without a focus change, the runtime may reuse the
+   displayed view when the model object and input state are unchanged.
    Equal models do not suppress commands. Redrawing never repeats a command.
    Reentrant updates are forbidden.
 4. On `Done(model)`, stop accepting work, draw the final model, request
@@ -74,7 +184,15 @@ terminal at a time. A state belongs to the application that created it.
    return `model`. Queued results may be discarded. Applications that require
    a completed write must return `Done` only after its success message.
 
-`start`, `key`, `send`, `size` and `lines` perform no I/O and start no jobs.
+`app.snapshot(model, focus=path)` is supported for headless use.
+It builds a fresh state for the supplied model without consulting
+`initial_focus`, starting jobs or reconciling subscriptions. It resolves
+the supplied path or chooses the first active control, with no stored
+cursor or modal return path. Use the state from each step for continuing
+interactions. A failed `focused` call includes the requested path in the
+error; applications should catch `ValueError` independently of its wording.
+
+`start`, `snapshot`, `key`, `mouse`, `send`, `size` and `lines` perform no I/O and start no jobs.
 `send` can inject a completion message directly. `Step` returns `Done[S]` on
 completion, exactly as `Transition` does. `State` is read-only; its construction,
 cached view and event representation are private. Application callbacks must
@@ -86,7 +204,7 @@ Python's type checker cannot enforce it.
 ```text
 Text(value: str | Span | RichText, *parts: str | Span | RichText) -> View[Never]
 Spacer(weight: int = 1) -> View[Never]
-Button(id: str, label: str, *, on_press: M) -> View[M]
+Button(id: str, label: str, *, on_press: M, variant=ButtonVariant.secondary) -> View[M]
 TextField(id: str, value: str, *, on_change: (str) -> M, label: str = "") -> View[M]
 HStack(*children: View[M], gap: int = 0, alignment=Alignment.top_leading) -> View[M]
 VStack(*children: View[M], gap: int = 0, alignment=Alignment.top_leading) -> View[M]
@@ -96,14 +214,18 @@ Overlay(base: View[M], content: View[M], *, alignment=Alignment.center) -> View[
 Group(layout: Layout, *children: View[M]) -> View[M]
 ForEach(items: Iterable[T], *, key: (T) -> str, content: (T) -> View[M]) -> View[M]
 
+View[M].is_passive: bool
 View[M].map(lift: (M) -> N) -> View[N]
-View[M].scope(name: str, *, group=False, modal=False) -> View[M]
+View[M].scope(name: str) -> View[M]
+View[M].disabled(disabled: bool = True, *, style=Style(dim=True)) -> View[M]
 View[M].padding(n: int = 1) -> View[M]
 View[M].frame(*, width=None, height=None, min_width=0, max_width=None,
               min_height=0, max_height=None, alignment=Alignment.top_leading) -> View[M]
 View[M].expand(*, horizontal=True, vertical=False, weight=1, alignment=Alignment.top_leading) -> View[M]
 ```
 
+- Without a message type from arguments or context, `Group`, `HStack`,
+  `VStack`, `ZStack`, `Grid` and `batch` default to `M = Never`.
 - Controls are controlled by the model. A field emits the proposed new string
   and displays the value from the next view. The session stores the active cursor.
   A button emits its supplied value. `Text` and `Spacer` produce no messages.
@@ -113,15 +235,15 @@ View[M].expand(*, horizontal=True, vertical=False, weight=1, alignment=Alignment
 - `scope` prefixes descendant paths with one segment. `ForEach` consumes its
   iterable once in order and scopes each child by `key(item)`. IDs, scope
   names and keys are nonempty strings. Duplicate sibling keys and duplicate
-  final control paths raise `ValueError` when building the view. Use durable
+  final active control paths raise `ValueError` when building the view. Use durable
   item IDs; positions are unsuitable for reorderable lists.
 - Focus order is depth-first declaration order, independent of physical
   placement. Tab cycles forward. Preserve the focused path across updates.
   If it disappears, choose the first control; if none remain, use `None`.
-  Keep surviving focus unless a modal or a changed model request overrides it.
-- In the default rendering, a focused control has a `> ` prefix, an inactive
-  control has two spaces, a button displays `[label]`, and a field displays
-  its label and value with `_` at the insertion position. Button labels and TextField values and labels are single-line;
+  Keep surviving focus unless a modal or an explicit request overrides it.
+- In the default rendering, a focused control has a `› ` prefix, an inactive
+  control has two spaces, a button has a padded label, and a field displays
+  its label and value with a caret at the insertion position. Button labels and TextField values and labels are single-line;
   reject embedded line breaks. Plain `Text` accepts LF-separated lines.
 
 ### Input contract
@@ -132,7 +254,13 @@ See [Interaction](#8-interaction).
 
 ```text
 none() -> Command[Never]
+request_focus(first: str, *rest: str) -> Command[Never]
+Command[M].focus: FocusPath | None
+request_scroll(first: str, *rest: str, by: int | Literal["start", "end", "page_up", "page_down"]) -> Command[Never]
+Command[M].scroll: tuple[FocusPath, int | Literal["start", "end", "page_up", "page_down"]] | None
 cancel(key: str) -> Command[Never]
+cancel_scope(name: str) -> Command[Never]
+Command[M].scope(name: str) -> Command[M]
 task(start: () -> Awaitable[M], *, key: str | None = None) -> Command[M]
 attempt(start: () -> Awaitable[T], *, key: str | None = None, catch: type[E],
         success: (T) -> M, failure: (E) -> M) -> Command[M]
@@ -140,7 +268,13 @@ batch(*commands: Command[M]) -> Command[M]
 Command[M].map(lift: (M) -> N) -> Command[N]
 ```
 
-A command describes zero or more finite jobs. Construction, `map` and `batch`
+For custom executors, `Command.visit(submit)` calls `submit(path, key, factory)`
+for each operation in order. With a factory, `None` as the key means an
+anonymous job. Without a factory, cancel the named key or, if the key
+is also `None`, the entire subtree at `path`.
+The visitor receives lazy operations and does not await any job. Normal applications return commands to the runtime.
+
+A command describes optional focus and scroll requests and zero or more finite jobs. Construction, `map` and `batch`
 are lazy. Every scheduled job calls its factory once to obtain a fresh
 awaitable. A successful job emits exactly one message. A repeated command
 represents another execution. `none()` and `batch()` contain no jobs.
@@ -155,12 +289,81 @@ invocation and awaiting. Exceptions in `success`, `failure` or `map` propagate.
 Never convert cancellation into a failure message. An unhandled job exception
 aborts the session and cancels sibling jobs. Propagate the error after cleanup;
 an `ExceptionGroup` is possible. Cancellation is cooperative and cannot undo
-external writes. Job enumeration and task handles are private.
+external writes. Task handles are private.
+
+### One-shot focus requests
+
+Set `App(initial_focus=("editor", "body"), ...)` for startup. To move
+focus after an update, return `request_focus("body")` from the child and
+scope the command at its parent. `request_focus` requires at least one
+nonempty segment and raises `ValueError` for an empty segment. A request
+is data; constructing it never moves focus or starts work.
+
+`Command.focus` is the optional local path. Mapping keeps it, scoping
+prepends one segment and `batch` keeps the last request, even if that
+path later proves unavailable. `App.send` consumes the request against the
+rebuilt view before scheduling jobs. It returns only the remaining work.
+`Command.visit` enumerates asynchronous operations, never requests.
+An equal model can repeat the same request after each Tab. An unrelated
+completion cannot steal focus unless its update explicitly requests it.
+
+Resolve a valid explicit request first. Otherwise restore the path saved
+for a closing modal, retain surviving focus, or fall back to the first
+active control (no control means `None`). Requests to disabled, missing or
+hidden modal targets are ignored. `State.focused` remains strict.
+
+### Child composition
+
+```text
+Scope[Local, Parent](name: str, lift: (Local) -> Parent)
+scope(child: View[Local]) -> View[Parent]
+scope(child: Command[Local]) -> Command[Parent]
+scope(child: Subscription[Local]) -> Subscription[Parent]
+scope.subscriptions(sources: Iterable[Subscription[Local]]) -> tuple[Subscription[Parent], ...]
+scope.cancel_jobs() -> Command[Never]
+```
+
+A `Scope` is an immutable value with public `name` and `lift` fields.
+Reject an empty name with `ValueError` at construction. Calling a scope
+has exactly the semantics of `child.scope(name).map(lift)`. It adds one
+path segment, preserves the input kind and defers conversion until message
+delivery or job completion. It never starts work or stores a child model.
+`outer(inner(child))` prefixes the outer name first and applies the inner
+lift first. It does not create a navigation group.
+
+`subscriptions` consumes the iterable once in order, applying the scope to
+each source without changing its key or revision. `cancel_jobs()` returns
+`cancel_scope(name)` in the parent context; it does not stop subscriptions.
+The parent determines model lifetime, desired subscriptions, child removal
+and how to handle `Done`. The separate `scope` and `map` methods remain
+available for identity-only or message-only composition.
+
+### Ownership and removal
+
+The owner path is an ordered tuple of nonempty strings, initially `()`.
+Each `scope(name)` prepends one segment, so `job.scope("b").scope("a")`
+has path `("a", "b")`. A slash in a name is literal. Empty scope names
+raise `ValueError`. Mapping preserves ownership. Scoping a batch prefixes
+all its operations, including cancellations. View scope affects only input
+identity. It never starts or disposes work.
+
+Within a session, named job identity is `(path, key)`. An unkeyed job has
+its own identity even when scoped. `cancel_scope(name)` cancels finite
+jobs in that child and every descendant, including anonymous jobs and
+pending deliveries. It leaves subscriptions alone. For example,
+`cancel_scope("editor").scope("left")` targets `("left", "editor")`.
+Cancellation affects preceding operations, so a following start at the same
+address belongs to a fresh owner. It cannot undo an accepted delivery.
+
+To remove a child, return its cancellation and omit its subscriptions
+from the new model's desired sources. Hiding a view alone does neither.
+If the model replaces a child at the same path in a single step, also
+change the source revision to distinguish the new instance.
 
 ### Named commands
 
 A nonempty `key` on `task` or `attempt` replaces the previous job with
-that key, including a completed job whose message is still queued.
+that key in the same scope, including a completed job whose message is still queued.
 `cancel(key)` invalidates that job without starting another. An unknown
 key is a no-op. Empty keys raise `ValueError`. A batch processes these
 operations left to right; a job superseded before its first turn may
@@ -172,20 +375,22 @@ command preserves cancellation operations and keys.
 ```text
 stream(key: str, start: () -> AsyncIterator[M], *, revision=None) -> Subscription[M]
 every(key: str, seconds: float, message: M, *, revision=None, sleep=asyncio.sleep) -> Subscription[M]
+Subscription[M].scope(name: str) -> Subscription[M]
+Subscription[M].path: tuple[str, ...]
 Subscription[M].map(lift: (M) -> N) -> Subscription[N]
 async Subscription[M].run(send: (M) -> Awaitable[None]) -> None
 ```
 
 `App(subscriptions=...)` accepts a pure function from the current model to
 a finite iterable of source descriptions. Omit it or return `()` for no
-sources. Each key must be nonempty and unique within this iterable.
+sources. Keys must be nonempty and `(path, key)` unique within this iterable.
 Duplicate keys raise `ValueError` before applying changes. Command and
 subscription keys occupy separate namespaces in each session.
 
 - After drawing the first frame and after each continuing input or
   completion step, reconcile the desired sources. A resize alone does
   not restart work. Headless transitions never start or stop work.
-- Keep the original factory, message and mappers while key, source kind,
+- Keep the original factory, message and mappers while path, key, source kind,
   revision and (for timers) interval compare equal. Use an immutable
   revision such as `(path, filter)` for captured settings that can change.
   Function identity is ignored. Removing a key stops the source; changing
@@ -207,6 +412,9 @@ subscription keys occupy separate namespaces in each session.
   factory, iteration, mapping and cleanup errors abort the session under the
   same task-group rules as command errors. `Done`, driver cancellation and
   failure all wait for task cleanup before releasing the terminal.
+  A second shutdown request must not interrupt cleanup after cancellation.
+  Once Tubame starts `aclose`, the session waits for it in the producer
+  task, even on natural exhaustion. Cleanup must eventually return or raise.
 - `Subscription.run` explicitly executes one description with caller-owned
   lifetime and a delivery callback. It does not perform session reconciliation.
 
@@ -234,7 +442,9 @@ the proposal. Reject a mismatched slot count or an oversized plan with
 ancestor bounds. Overlapping glyphs require a layered plan. Measurement
 can occur multiple times with different proposals; caching must not alter
 results or retain views across sessions. Live rendering may reuse eligible
-control measurements across draws. Clearing this optimization must preserve
+control and passive row measurements across draws. Full-screen sessions
+may also reuse pure row projections and fully visible painted cells.
+Clearing these optimizations must preserve
 the viewport size, resolved cells and input behavior. Application code
 does not supply invalidation keys or retain renderer state.
 
@@ -258,7 +468,7 @@ does not supply invalidation keys or retain renderer state.
   natural layout and the focused leaf's measured rectangle. Scroll down only
   far enough from the top to show its bottom, keeping its top visible if the
   leaf is taller than the viewport. Clamp to the content. With no focus, start
-  at the top. Scroll views also apply this rule internally. Custom layouts and
+  at the top. Scroll views also consider remembered paths (see below). Custom layouts and
   explicit frames are responsible for leaving controls reachable.
 
 ### Alignment, flexible sizes and composition
@@ -300,12 +510,15 @@ Alignment uses the measured container size. To fill unused space, apply
 
 ### Cell contract
 
-Normalize each logical line to NFC. Replace control and other category `C`
-characters, Zl and Zp with `?` after handling structural newlines. Treat
-East Asian W/F as two cells, ambiguous width as one, and Mn/Me as attached
-to the preceding glyph with zero extra width. Drop unattached leading marks.
-Other characters use one cell. This is a deterministic approximation; emoji,
-grapheme clusters and terminal-specific width overrides are not guaranteed.
+Segment Unicode 16 extended grapheme clusters before wrapping. Keep the
+style and link of the cluster's first span and normalize display text to
+NFC. Single control characters, Zl and Zp display as `?` after structural
+newlines are handled. Keep joiners within clusters. Drop unattached leading
+combining marks. Use two cells for an East Asian W/F base, emoji presentation
+selector, keycap or paired regional indicators. Otherwise use one cell.
+Segmentation is deterministic; terminal width, fonts and the host Python
+Unicode database can still affect display. The official boundary tests
+validate segmentation, not terminal widths.
 
 Wrap at glyph boundaries. In a one-cell-wide text area replace a two-cell
 glyph with `?`; at a clipping edge leave an incomplete glyph blank. Never
@@ -317,8 +530,8 @@ terminal driver must clear any stale cells or rows left by shorter content.
 ## 6. Terminal sessions
 
 ```text
-FullScreen(mouse: bool = False)
-Inline(height: int | None = None, max_height: int | None = None, keep: bool = True)
+FullScreen(*, mouse: bool = False)
+Inline(*, height: int | None = None, max_height: int | None = None, keep: bool = True)
 ```
 
 Validate TTY input and output before changing modes. A noninteractive stream
@@ -379,6 +592,11 @@ growth. Do not stretch shorter content to fill the previous maximum.
 Recompute the reservation after a physical resize. The terminal may scroll
 preceding lines into history when new content reaches its bottom margin.
 
+Within one process, reserve the terminal by TTY name before capturing
+attributes. Concurrent attempts on the same name raise `RuntimeError`.
+Independent terminals can run concurrently. Release the reservation on
+setup failure and after the restoration attempt.
+
 Write the first frame in full, then only changed rows. Emit nothing for an
 unchanged frame. Commit the previous frame only after successful output.
 On EOF, interrupt, cancellation or failure, stop input, cancel and await
@@ -396,12 +614,81 @@ to work. The former private renderer and terminal modules are now packages;
 import application APIs from `tubame`. Color values, themes, styles, spans
 and cell types are also available from `tubame.style`.
 
+### Public primitives and standard components
+
+Implement standard widgets and content with the same exported operations
+available to application code. A component may compose other components.
+Keep input dispatch, rendering and session state behind public primitives.
+Before extending a primitive, demonstrate the missing behavior with a
+custom component and test both implementations through `App`.
+
+Applications own selection, navigation policy, shortcut choices, visibility
+and placement. Decorators may change presentation on focus without moving
+content or creating input targets. Keep help, status and preview layouts
+composable; examples may choose their own arrangements.
+
+### Appearance and interaction
+
+`Theme()` respects the terminal's base colors. `Theme.dark()` and
+`Theme.light()` return immutable, explicit palettes. `App.theme` accepts
+a theme or a pure function from the model to a theme. Resolve it once
+when building each new view snapshot. Changing only the palette must
+preserve interaction, measurement and hit targets. An existing snapshot
+keeps its palette. No terminal queries or global theme state are required.
+
+`ButtonVariant.secondary` is the default action. It uses bold text on
+`Palette.surface`, with `Palette.secondary` text for explicit backgrounds
+and ANSI bright white for the terminal-default background. Focus uses
+reversed primary text. `primary` and `danger` use filled emphasis with
+the primary and error roles; `ghost` uses a plain label.
+
+Buttons reserve a marker, one cell on either side of the label and
+`control_gap` trailing spaces. This gives two cells on each side at the
+default spacing. In monochrome, square brackets replace the inner spaces
+for all variants except `ghost`. Label positions and hit targets stay fixed.
+
+
+The leading `›` identifies focus; a disabled button shows `-`. A danger
+action must still have a descriptive label. Color alone cannot communicate
+its consequences. Selected tabs retain their trailing selection mark when focus moves away.
+
+`Theme.symbols` defaults to `Symbols()`. The controls below accept a
+local `symbols` override for their value marks. The shared focus marker
+remains consistent across the application. `Theme.control_gap` is the
+nonnegative number of spaces after the one-cell focus column
+(trailing spaces on buttons). Its default
+is 1. `theme.marker(focused)` returns the prefix for a custom row. The
+default `›` and the unfocused blank occupy the same space. `Tree` uses
+the same gap for indentation. Labels retain a separator in compact mode.
+
+`Symbols` accepts printable `checked`, `unchecked`, `selected`, `unselected`,
+`enabled`, `disabled`, `expanded`, `collapsed`, `previous` and `following`
+strings. The `focus`, `rule`, `fill`, `track` and `marked` glyphs must each be one
+printable narrow character. `panel` selects a `Border` for panels and
+dialogs without an explicit border. `Symbols.ascii()` supplies ASCII for
+these marks. Text, Markdown, charts, spinners and explicit borders can
+still contain Unicode. Prefer pairs of equal display width. Geometry
+is measured from the actual marks; a symbol or spacing change can reflow
+content. Terminal color depth does not select a symbol set.
+
+`Themed(content: (Theme) -> View[Never]) -> View[Never]` defers passive
+content until projection. The callback is pure and may run repeatedly or
+not at all. As with `Pressable`, a non-passive result raises `ValueError`
+when projected. Compose interactive controls around the builder so input
+routes are available independently of measurement.
+
+Headings use bold text, with an underlined primary title and secondary
+level-two headings. Quotes have a secondary rule. Checked task markers use
+the success role. The default block fill uses eighth-cell resolution; other fills round to whole cells; track and fill
+together occupy exactly the requested width. `Alert` uses primary emphasis
+for confirmation and focuses cancellation first.
+
 ### Color, inheritance and themes
 
 ```text
 Color.default | Color.indexed(index) | Color.rgb(red, green, blue) | Color.hex("#RRGGBB")
 Paint = Color | Palette
-Style(foreground=None, background=None, bold=None, dim=None, italic=None,
+Style(*, foreground=None, background=None, bold=None, dim=None, italic=None,
       underline=None, reverse=None)
 Style.merge(other: Style) -> Style
 Style.resolve(theme: Theme) -> ResolvedStyle
@@ -415,12 +702,18 @@ malformed hex values raise `ValueError`. The sixteen ANSI names are `black`,
 prefixed by `bright_`. `Color.default` explicitly requests the terminal default.
 
 `Theme` maps the `Palette` roles `foreground`, `background`, `surface`,
-`primary`, `secondary`, `muted`, `success`, `warning` and `error` to concrete
+`primary`, `secondary`, `muted`, `success`, `warning`, `error`, `selection` and `on_selection` to concrete
 `Color` values. Pass a theme to `App(theme=...)`. The default theme leaves
 base text and background at their terminal defaults. No global theme is read.
-`App.color_depth` controls live encoding only; it never changes measurement
-or cell snapshots.
+`App.color_depth` selects the output encoding. `MONO` also selects the
+monochrome button labels described above. Headless snapshots use the
+explicit setting and never probe the environment. Live sessions resolve
+terminal capabilities before the first measurement.
 
+- `View.style(style=Style(), *, focused=None)` merges the optional focused
+  style over the base style when an active path belongs to this subtree.
+  A remembered scroll target cannot activate it. A custom `disabled(style=...)`
+  replaces the default dim style.
 - `View.style(style)`, `.foreground(paint)`, `.background(paint)` and the
   Boolean modifiers `.bold()`, `.dim()`, `.italic()`, `.underline()` and
   `.reverse()` preserve the message type and focus paths. Boolean modifiers
@@ -439,13 +732,13 @@ or cell snapshots.
 
 | API | Behavior |
 | --- | --- |
-| `view.border(border=Border.light, *, title="", style=Style())` | One-cell outline with an optional single-line title. The edge style is confined to the outline. |
-| `Panel(content, *, title="", border=Border.rounded, style=..., padding=0)` | Outline with optional inner padding; the default edge uses `Palette.primary`. Preserves `View[M]`. |
+| `view.border(border: Border | None = Border.light, *, title="", style=Style(), focused=None)` | One-cell outline with an optional single-line title, bold unless `style.bold` is `False`. Both border and Panel merge `focused` over `style` only for active descendant focus. Only edges and title change. `None` uses the theme's panel border. |
+| `Panel(content, *, title="", border=None, style=..., focused=None, padding=0)` | Outline with optional inner padding; the default edge uses `Palette.muted`. Preserves `View[M]`. |
 | `Badge(label, *, color=Palette.primary)` | Single-line reversed bold label with one space on each side. |
-| `Rule(*, color=Palette.muted)` and `Divider()` | Horizontal separators. A divider uses the default rule color. |
+| `Rule(*, color=Palette.muted)` | Horizontal separator with a configurable color. |
 | `ProgressBar(value, *, color=Palette.primary, track=Palette.muted)` | One row. The fraction must be in [0, 1] or construction raises `ValueError`. |
 
-Borders are `light`, `rounded`, `heavy` or `double`. A border proposes an
+Borders are `ascii`, `light`, `rounded`, `heavy` or `double`. A border proposes an
 inset area, reserves enough natural width for its title and clips the title
 before the right corner. A title does not wrap. A rule or progress bar fills
 the available width. Its natural width when unconstrained is one or twelve
@@ -467,10 +760,10 @@ driver rewrote every changed row in full. It may now replace horizontal
 intervals within a row of unchanged width. Updates must preserve whole
 glyphs in both frames, clear stale content and leave the cursor at the
 same anchor as a complete draw. The exact output bytes may vary. The
-encoder groups
-adjacent cells with equivalent rendition and resets attributes at the end of
-each styled interval. Control sequences used to position the cursor and manage the
-terminal remain necessary in monochrome mode.
+encoder groups adjacent cells with equivalent rendition. Within a row,
+cursor movement between changed intervals can preserve the active style.
+Close hyperlinks before each jump and reset active attributes at row end.
+Cursor positioning and terminal mode changes remain necessary in monochrome mode.
 
 The following rules select a session's color depth in precedence order:
 
@@ -485,12 +778,11 @@ The following rules select a session's color depth in precedence order:
 
 ## 8. Interaction
 
-`App.key(state, str | Key)` accepts one character or a normalized key. `Key`
+`App.key(state, key)` accepts one character, a `KeyCode` or a `Key`. `Key`
 contains one printable character or `KeyCode` plus `ctrl`, `alt` and `shift`
 flags. CR/LF, BS/DEL, Tab and Escape normalize to named keys. Printable case
 is preserved. Terminals cannot distinguish all control combinations.
-Ctrl+C remains an interrupt. Ignore unknown CSI/SS3 sequences and bracketed
-paste. Resolve a standalone Escape on timeout.
+Ctrl+C remains an interrupt. Ignore unknown CSI/SS3 sequences. Resolve a standalone Escape on timeout.
 
 `view.bind(key, message, priority=False)` applies to the focused subtree.
 Priority bindings run from outside in, then the control, then ordinary
@@ -499,12 +791,11 @@ messages whose value is `None`. Bindings map and scope with their views.
 Tab and Shift+Tab wrap in declaration order. Arrow keys move to the
 previous/next item within a focus group unless consumed. `FocusGroup`
 can restrict interaction to a modal subtree. `State.focused(*path)` selects
-an existing control; `App(focus=...)` requests a path when the model's
-requested target changes. An unchanged request does not steal focus.
+an existing control. See [one-shot requests](#one-shot-focus-requests).
 
 Field text stays in the model. The active insertion position belongs to the
 immutable session; moving focus resets it to the end. Use Left/Right,
-Home/End, Backspace and Delete to edit by Unicode code point. A field may
+Home/End, Backspace and Delete to edit by grapheme cluster. A field may
 bind Enter to a submit message.
 
 `ScrollView(content, height=..., offset=0, follow_focus=True)` clips its
@@ -518,11 +809,13 @@ absolute origin; terminal cursor queries remain deferred.
 ### Keyboard and pointer details
 
 ```text
-Key(value: str | KeyCode, ctrl=False, alt=False, shift=False)
-Mouse(x: int, y: int, button=MouseButton.LEFT, ctrl=False, alt=False, shift=False)
-Input = Key | Mouse
-View[M].bind(key: Key | MouseButton, message: N, *, priority=False) -> View[M | N]
+Key(value: str | KeyCode, *, ctrl=False, alt=False, shift=False)
+Mouse(x: int, y: int, button=MouseButton.LEFT, *, ctrl=False, alt=False, shift=False, drag=False, release=False)
+Paste(text: str)
+Input = Key | Mouse | Paste
+View[M].bind(key: str | KeyCode | Key | MouseButton, message: N, *, priority=False) -> View[M | N]
 FocusGroup(name: str, content: View[M], *, modal=False) -> View[M]
+LazyVStack(count: int, *, content: (int) -> View[Never]) -> View[Never]
 ScrollView(content: View[M], *, height: int, offset: int | None = 0, follow_focus=True) -> View[M]
 ```
 
@@ -532,32 +825,152 @@ Use `Key("a", ctrl=True)` for Ctrl+A. The decoder recognizes common CSI
 and SS3 cursor sequences, CSI modifier parameters and Shift+Tab. Alt uses
 an Escape prefix; an isolated Escape resolves after 50 ms. Ordinary shifted
 letters arrive as uppercase characters. Control bytes shared with Tab,
-Backspace or Enter use their named meanings. Page keys require bindings.
+Backspace or Enter use their named meanings. Unbound plain Page Up and Page Down pan the focused viewport or the sole viewport when no control has focus.
 
 **Change from v0.3.1:** arrow sequences formerly discarded by the terminal
 can now edit text or move focus. Left/Up and Right/Down traverse declaration
 order within the nearest group and stop at its edges. Tab crosses non-modal
 groups. A group prefixes paths with its name. The last modal sibling owns
-input and excludes its siblings' bindings. Closing a modal restores the
-previous path if it survives. There is one saved focus path per session.
-A missing model request falls back to the first control. An explicit
+input and excludes its siblings' bindings. Modal groups form a stack in
+declaration order, including nested groups. Each full modal path must be
+unique. Duplicate control paths raise `ValueError` even across inactive
+modal layers and nested stacks. Opening a modal records the
+previous focus. Closing or replacing layers restores the target for the
+surviving common prefix; newly opened layers start at their first control
+unless explicitly targeted. An empty modal captures input with no active
+control. Return paths that no longer exist fall back to the first active
+control. A change of layer resets the cursor.
+
+`view.disabled()` dims a subtree and suppresses its controls, bindings
+and pointer actions. Disabled controls do not participate in navigation.
+Painted cells still block controls below. Modal capture remains in force.
+Bindings added outside the modifier retain their normal semantics.
+`disabled(False)` leaves the input view unchanged. Use a visible label
+or mark for monochrome terminals. An explicit
 `state.focused(*path)` with an unknown path raises `ValueError`.
-A `None` cursor means the end of the field. Editing uses code points;
-selection, word navigation and grapheme-aware deletion are outside v0.8.
+A `None` cursor means the end of the field. Cursor and selection offsets
+index the original Python string. The model keeps its original spelling.
+Move and delete by Unicode 16 extended grapheme clusters. Clamp edited
+offsets to surviving boundaries after the application accepts, transforms
+or rejects a proposed value. Ctrl+Left and Ctrl+Right move between the
+starts of whitespace-delimited runs.
+
+Shift extends movement with arrows, Home and End. Ctrl+A selects all.
+`state.selection` is the ascending, half-open pair of source offsets, or
+`None` for an empty selection. The anchor stays in the session. Plain
+Left/Right collapse a selection to the corresponding edge. Typing, Delete,
+Backspace and paste replace the range in one update. Changing focus clears
+the selection. Segment the value independently of the label and marker.
+In color, reverse the whole grapheme after the insertion point, preserving
+its width, wrapping and pointer offsets. A selected LF adds selection styling
+to the caret. At a line end, before a zero-width cluster or in monochrome,
+insert `_` instead, or `=` if the selection includes LF.
+A primary drag extends a press within the same editor.
+Shift+click extends from the caret or existing anchor. There is no system
+clipboard integration or automatic scrolling outside the editor.
+
+A bracketed paste produces one `Paste(text)` input for the active editor.
+The decoder buffers at most 65,536 payload code points plus framing and
+one overflow sentinel; discard oversized payloads through the closing
+delimiter. `app.paste(state, text, size=...)` bypasses terminal framing.
+Normalize CRLF, CR and Unicode line separators to LF (spaces for a single
+line), expand tabs to four spaces and discard nonprintable characters
+except joiners. Ignore empty sanitized payloads. Pasted characters never
+dispatch shortcuts. In terminals without paste framing ordinary keystrokes
+cannot be distinguished from pasted input.
 
 Scroll heights must be positive and numeric offsets nonnegative. `offset` is a
 model-supplied row, with automatic focus visibility taking precedence
 unless `follow_focus=False`. The root and inner viewports account for
-the insertion point when the field wraps. Content is measured in full.
+the insertion point when the field wraps.
+
+Default scroll views (`offset=0, follow_focus=True`) retain the previous
+control's path and vertical position. For unchanged layout, keep the
+current window whenever it contains the entire target. Otherwise scroll
+only far enough to show the nearest missing edge. Align an oversized
+control to the top; editors instead reveal the insertion line. Apply this
+inside out. Recompute positions after wrapping and reordering, then clamp
+to the available content.
+
+On Tab or modal entry, remember the inactive target and optional editor
+position for geometry only. A click that opens a modal preserves the
+pre-click window. Closing returns focus to the clicked row in place if
+it still fits. Inactive targets never receive input or redirect the root.
+Use `app.key(state, key, size=size)` in tests to match live layout.
+Without dimensions, transitions estimate positions from logical control
+order and declared height, so wrapped and custom layouts can differ.
+
+Use a stable, distinct `.scope(name)` on each independent scroll pane
+if rows may move between panes. History follows the full control path
+and nesting depth. Without separate scopes, a moved path can carry its
+position into the destination. Removing the scoped anchor resets that
+pane to its configured offset.
+
+Drop an anchor when its path disappears from the viewport. A fresh
+snapshot has no such history. With no target, use the configured offset.
+Nonzero offsets, bottom following and `follow_focus=False` do not record
+anchors. The root continues to follow active focus only.
+
+### Manual scrolling
+
+A wheel step moves three **terminal lines** in the innermost scroll
+viewport under the pointer. A visible blank cell inside that viewport
+counts; an opaque overlay and a modal sibling block input behind them.
+At an edge, try the enclosing scroll viewport. A partial step consumes
+the event. With no eligible viewport, do nothing. The terminal-owned
+scrollback and root focus clip are outside this chain.
+
+During live input, identical unbound wheel events already waiting in
+the queue can share a draw. Each step still counts. A change of position,
+direction or event kind ends the run. Explicit bindings receive individual
+events. No timer delays the first step.
+
+Wheel and page movements keep focus, selection, insertion point and model.
+A focused control may remain off-screen. A deliberate focus or cursor
+move resumes visibility tracking for its enclosing `follow_focus=True`
+panes. A click uses the displayed bounds; a fully visible row stays put.
+Nested panes and siblings keep separate manual origins. Use distinct
+stable scopes around independent viewports. Unscoped panes use their
+structural positions. Removing a pane, changing its scope or supplying a
+different `offset` discards its manual origin. A bottom follower pauses
+on upward scroll and resumes when scrolled back to the bottom.
+
+`request_scroll("preview", by=3)` moves a `ScrollView(...).scope("preview")`
+down three terminal lines. Negative values move up. `"page_up"` and
+`"page_down"` use the measured pane height. `"start"` and `"end"` pin the
+corresponding edge. Return to ordinary tracking by moving focus or the
+caret in a following pane, or change the configured offset. Nonempty
+path segments, mapping, scoping and last-request-wins batching follow
+`request_focus`. The two requests are independent; apply scrolling after
+focus reconciliation. A missing, ambiguous or modal-blocked destination
+is ignored. The session consumes requests before scheduling work. Pass
+`size` to headless `App.send` and `App.key` to reproduce wrapping and
+clipping; without it a relative request uses natural geometry.
+
+`LazyVStack(count, content=...)` is a gapless vertical stack of passive
+rows indexed from zero. Count is nonnegative. Each builder returns a
+passive view without nested scrolling. A direct `ScrollView` can defer
+construction until the final width and height are known. Positions use
+the row ordinal and a line displacement. Use keyed `PressableRows` for
+interactive items. Builders must be pure and tolerate repeated or skipped
+calls. Use full-width rows to let the layout prove the visible width.
+An intrinsic probe, insufficient height or uncertain width can require
+the entire stack.
 
 `FullScreen(mouse=True)` enables xterm button tracking with SGR coordinates
 and disables it on exit. `MouseButton` supports `LEFT`, `MIDDLE`, `RIGHT`,
 `WHEEL_UP` and `WHEEL_DOWN`. A press focuses the hit control. Primary presses
-activate buttons. Wheel bindings match the hovered control; otherwise a
-wheel step moves focus in that group. An unpainted area has no target.
+activate buttons. In a text editor they place the cursor before the hit
+glyph. Either cell of a wide glyph selects the same boundary. Clicking the
+label selects the beginning; clicking the marker preserves its position.
+Explicit wheel bindings on the hovered control take precedence over manual scrolling.
 `State.hit_test(size, x, y)` returns the active path or `None`. Negative
-`Mouse` coordinates raise `ValueError`. Only press and wheel events are
-supported. Release, drag and hover are ignored. Headless pointer events
+`Mouse` coordinates raise `ValueError`. Full-screen mouse mode reports presses, wheel steps,
+primary drags and primary releases. Ignore hover. A release ends the drag
+without activation or changing the selection. A fresh primary press clears
+any prior drag even on blank space. A model update preserves a drag only
+with the same modal stack, focus path, editor mode and value. A release
+cannot also be a drag or use a non-primary button. Headless pointer events
 use the same coordinates independently of terminal mode.
 
 ## 9. Components
@@ -571,18 +984,31 @@ may run repeatedly during projection and measurement and must be pure.
 ### Custom controls
 
 ```text
-Pressable(id, content: View[Never] | (bool) -> View[Never], *, on_press: M)
-PressableRows(items: Iterable[T], *, key: (T) -> str, content: (T, bool) -> View[Never],
+Pressable(id, content: View[Never] | (ControlState) -> View[Never], *, on_press: M, hit_area="rectangle")
+PressableRows(items: Iterable[T], *, key: (T) -> str, content: (T, ControlState) -> View[Never],
               on_press: (T) -> M, bindings: ((T) -> Mapping[Key, M]) | None = None)
-FlexibleText(content: (int) -> tuple[Span, ...], natural: int) -> View[Never]
+FlexibleText(content: (int) -> tuple[Span, ...], *, natural_width: int) -> View[Never]
 EditableText(id, value: str, *, on_change: (str) -> M, label="", multiline=False)
 ```
 
+`View.is_passive` is true when a view declares no controls, bindings or
+modal capture. Reading it never runs builders. `View[Never]` is the static
+message constraint, but even a modal containing only text captures input.
+`Pressable`, `PressableRows` (including list and table rows), and Markdown
+parser and fence callbacks require passive content. Raise `ValueError`
+for an interactive view when supplied directly or when the builder returns
+it. Do not construct hidden rows for validation. A disabled subtree without
+modal capture has no active routes; disabling preserves the static message
+type. Use a `ForEach` of independent controls for interactive row contents.
+
 `Pressable` gives passive content one focus path `(id,)`. Static content
-reverses on focus. A builder receives the focus flag and owns both visual
-states. Enter, Space and a primary click activate it. The clipped rectangle
+reverses on focus. A builder receives an immutable `ControlState` with `focused`,
+`disabled`, `monochrome` and `theme` and owns the visual states. Enter, Space and a primary click activate it. The clipped rectangle
 includes inner padding. Padding applied outside the control is excluded.
-Later layers can cover the target. `Button` retains its glyph-based hit area.
+Later layers can cover the target. `hit_area="glyphs"` targets only the
+painted glyphs of a styled `Text`, including literal spaces. A layout
+wrapper inside this target raises `ValueError` at projection. `Button`
+uses this mode.
 Use `bind` for additional actions and `map` to lift the resulting messages.
 
 `PressableRows` lays out a gapless vertical stack. It consumes `items`
@@ -594,7 +1020,7 @@ focus by key. Use `FocusGroup` to isolate directional movement and prefix
 paths, or `.scope()` for the prefix alone. Use `ForEach` when each item
 needs several independent controls.
 
-`content(item, focused)` supplies the visual state and the entire passive
+`content(item, state)` supplies the visual state and the entire passive
 hit rectangle, with the same clipping rules as `Pressable`. It can wrap
 or change height. Keep items immutable and builders pure: sizing, drawing
 and hit testing may skip an item or build it repeatedly. Wrap the stack
@@ -621,25 +1047,47 @@ showing at most one row. `EditableText` supplies the editing behavior of
 ### Form controls
 
 ```text
-Checkbox(id, label, checked: bool, *, on_change: (bool) -> M)
-Switch(id, label, enabled: bool, *, on_change: (bool) -> M)
+Form(id, *children: View[M], on_submit: S, gap=0) -> View[M | S]
+Field(label: str, content: View[M], *, hint: str | None=None, error: str | None=None) -> View[M]
+Checkbox(id, label, checked: bool, *, on_change: (bool) -> M, symbols=None)
+Switch(id, label, enabled: bool, *, on_change: (bool) -> M, symbols=None)
 TextArea(id, value: str, *, on_change: (str) -> M, height=5, label="")
 Choice[T](key: str, label: str, value: T)
-RadioGroup(id, choices: Iterable[Choice[T]], selected: T, *, on_change: (T) -> M)
-Select(id, choices: Iterable[Choice[T]], selected: T, *, on_change: (T) -> M)
+RadioGroup(id, choices: Iterable[Choice[T]], selected: T, *, on_change: (T) -> M, symbols=None)
+Select(id, choices: Iterable[Choice[T]], selected: T, *, on_change: (T) -> M, symbols=None)
 Tabs(id, choices: Iterable[Choice[T]], selected: T, *, on_change: (T) -> M)
 ```
 
+- `view.has_focus_targets` reports active input targets without visiting
+  deferred content. Bindings and empty modal groups alone do not count.
+- `Form` stacks children vertically with a nonnegative gap in terminal
+  lines and prefixes paths with `id` as a non-modal `FocusGroup`. Tab
+  can leave the group. Plain Enter on a descendant emits `on_submit`
+  after the control and its ordinary bindings have declined it. The
+  innermost form wins. Priority bindings still run first. No focusable
+  descendants means no submit binding. `None` is a valid message.
+  Submission does not collect data, change focus, validate or finish the
+  application automatically. Send the same message from a submit button
+  to share validation in `update`.
+- `Field` stacks a bold label, the unchanged content and optional feedback.
+  A nonempty error replaces the hint with `! ` and the error text in
+  `Palette.error`. Otherwise a nonempty hint is dimmed. Empty feedback
+  takes no space. The label and feedback wrap as text and add no controls
+  or path segments. The model determines when errors appear.
 - Checkbox and Switch propose the opposite value on activation. Left and
   Right on a switch propose false and true respectively.
 - TextArea accepts LF-separated values and a single-line label. Enter inserts
-  LF. Home and End target the current logical line. Up and Down retain the
-  code-point column, clamping to the adjacent line. Soft wrapping affects
-  visibility only. A positive height reserves a caret-following viewport.
+  LF. Home and End target the current logical line. With a viewport,
+  Up and Down choose the nearest available insertion
+  column in the adjacent wrapped row, preferring the earlier offset on a tie.
+  Live sessions supply the viewport during normal operation. Without a
+  viewport, use the code-point column in the adjacent logical line.
+  A positive height reserves a caret-following viewport.
 - Choices require a nonempty sequence, distinct nonempty keys, distinct
   values by equality and one matching selection. Invalid input raises
   `ValueError`. RadioGroup and Tabs focus `(id, key)` in declaration order.
-  Arrows move focus; activation proposes the value. The application renders
+  Arrows move focus; activation proposes the value. Tabs underline focus and
+  show selection with a trailing mark, bold and reverse video. The application renders
   the selected tab's content. Select has a single focus path. Activation,
   Down and Right cycle forward; Up and Left cycle backward. Home and End
   propose the first and last option.
@@ -647,17 +1095,17 @@ Tabs(id, choices: Iterable[Choice[T]], selected: T, *, on_change: (T) -> M)
 ### Collections
 
 ```text
-ListView(id, items, *, key: (T) -> str, content: (T) -> View[Never], on_select: (T) -> M, height=None)
+ListView(id, items, *, key: (T) -> str, content: (T) -> View[Never], on_select: (T) -> M, selected_keys=None, empty=None, height=None)
 Column[T](title: str, cell: (T) -> View[Never])
-Table(id, items, *, columns: Iterable[Column[T]], key: (T) -> str, on_select: (T) -> M, height=None, gap=1)
+Table(id, items, *, columns: Iterable[Column[T]], key: (T) -> str, on_select: (T) -> M, selected_keys=None, empty=None, height=None, gap=1)
 TreeNode[T](key: str, label: str, value: T, children: tuple[TreeNode[T], ...]=())
-Tree(id, nodes, *, expanded: frozenset[str], on_toggle: (str, bool) -> M, on_select: (T) -> M, height=None)
+Tree(id, nodes, *, expanded: frozenset[str], on_toggle: (str, bool) -> M, on_select: (T) -> M, symbols=None, selected_keys=None, empty=None, height=None)
 ```
 
 Each row has a stable `(id, key)` path, including after reorder. Empty
 collections have no controls. Row activation delivers the item or node
 value. Optional positive height limits body **terminal lines**, including
-wrapped content, and keeps focus visible. Table requires at least one
+wrapped content, and reveals keyboard focus on navigation. Table requires at least one
 column, uses equal tracks with a nonnegative gap and places its header
 outside the body's scroll region. The root viewport may still scroll.
 Tree keys are unique across the forest, including collapsed descendants.
@@ -670,6 +1118,21 @@ outside the current viewport can be focused and activated. A collapsed
 descendant has no active path. Selection and disclosure callbacks run
 only when their message wins dispatch, including when the result is `None`.
 
+All three collections accept `selected_keys: frozenset[str] | None`.
+`None` omits selection indicators. A set, even an empty one, reserves
+two cells after the focus prefix: `Symbols.marked` (`✓`, ASCII `*`) or
+a blank, then one space. The table header reserves the same width.
+Use the local tree symbols when supplied. Compare keys, including tree
+node keys, independently of labels and values. Missing, filtered and
+collapsed keys have no visible effect. Selection neither moves focus
+nor scrolls a viewport. Activation still emits the original message;
+only the application changes the set.
+
+`empty: View[Never] | None` replaces a body with zero items. It adds no
+focus path. Reject interactive placeholders at construction with
+`ValueError`, even for nonempty input. Body height limits still apply
+and a table keeps its header. The default is an empty body.
+
 Previously `ListView.content` and `Column.cell` ran for every item at
 construction. They now build passive views during
 projection. An off-screen builder might never run; drawing, sizing and
@@ -678,7 +1141,9 @@ runs. Validate data up front and use immutable items and captured values
 so a snapshot stays stable. A height-limited collection can skip off-screen presentation when
 its visible extent is known. The same optimization is available to custom
 controls using a gapless `VStack` of individual controls inside a default
-`ScrollView`. Layout and presentation callbacks must be pure; callers
+`ScrollView`. Applying styles before scrolling preserves eligibility.
+Earlier drafts could build all rows after a style modifier. Hidden builders
+may now be skipped in that composition; validate inputs outside builders. Layout and presentation callbacks must be pure; callers
 cannot rely on invocation counts. Rows outside the viewport still participate
 in focus traversal and activation. The natural width must still account for
 all rows in the current expansion when requested.
@@ -686,13 +1151,15 @@ all rows in the current expansion when requested.
 ### Modal surfaces
 
 ```text
-Dialog(id, content: View[M], *, title, on_dismiss: M)
-Alert(id, message, *, title, on_confirm: M, on_cancel: M, confirm_label="OK", cancel_label="Cancel")
+Dialog(id, content: View[M], *, title, on_dismiss: M,
+       border=None, padding=0, style=Style(foreground=Palette.muted))
+Alert(id, message, *, title, on_confirm: M, on_cancel: M, confirm_label="OK", cancel_label="Cancel",
+      confirm_variant=ButtonVariant.primary)
 ```
 
 Place the dialog after the main view in `ZStack`. The application controls
 its presence. Dialog wraps a panel in a modal focus group and binds Escape
-with priority. Alert starts on `(id, "cancel")` by default; its second path
+with priority. Alert adds one cell of inner padding and starts on `(id, "cancel")` by default; its second path
 is `(id, "confirm")`. Escape emits the cancellation message. Removing the
 dialog restores focus according to the interaction rules above.
 
@@ -736,15 +1203,17 @@ links. A terminal without hyperlink support may show only the label.
 ```text
 Highlighter = (str) -> Iterable[Span]
 MarkdownParser = (str) -> View[Never]
-Code(source, *, language="", line_numbers=False, highlighter=None, tab_size=4)
+Code(source, *, language="", line_numbers=False, start_line=1, highlight_lines=(), highlighter=None, tab_size=4)
 JSON(value, *, indent=2, sort_keys=False)
 Pretty(value, *, width=80, depth=None)
-Markdown(source, *, parser=None)
+Markdown(source, *, parser=None, code_block=None)
 ```
 
 - `Code` normalizes CRLF and CR to LF and expands tabs with Python's
   `expandtabs` at a positive tab size. Line numbers count logical lines,
   including a final empty line. Soft wraps do not repeat the number.
+  `start_line` and `highlight_lines` use positive logical line numbers.
+  Highlighting merges bold and the surface background over tokens and gutters.
   `py` and `python` use `tokenize` for keywords, strings, comments and
   numbers. `json` highlights literals without validating the document.
   Other languages use plain text. A custom highlighter overrides the
@@ -757,9 +1226,10 @@ Markdown(source, *, parser=None)
   dictionary insertion order. Use trusted objects: representation methods
   can run user code. The terminal can wrap both formats further.
 - `Markdown` accepts ATX headings, single-line quotes, ordered and unordered
-  list markers, blank lines, backtick and tilde fences, single-backtick
+  list markers, task checkboxes, thematic breaks, blank lines, backtick and tilde fences, single-backtick
   code, asterisk emphasis and simple HTTP(S) links. Python and JSON fences
-  reuse `Code`. An invalid destination leaves the matched markup visible.
+  reuse `Code`. A custom `code_block(source, language)` may return a
+  passive view for each fence. It cannot be combined with `parser`. An invalid destination leaves the matched markup visible.
   Each ordinary source line starts a new display line. There is no HTML
   execution, image loading, nested inline parsing, reference resolution or
   full CommonMark support. A custom parser receives the original string
@@ -771,7 +1241,7 @@ Markdown(source, *, parser=None)
 LogView(entries, *, height=8, offset=None, limit=None)
 Sparkline(values, *, color=Palette.primary)
 BarChart(values, *, color=Palette.primary)
-Spinner(tick: int, *, frames=...)
+Spinner(tick: int, *, color=Palette.primary, frames=...)
 ```
 
 - `LogView` consumes a finite iterable of strings, spans or rich text.
@@ -780,7 +1250,10 @@ Spinner(tick: int, *, frames=...)
   the last wrapped row. An explicit nonnegative offset counts terminal
   rows from the start of the retained entries. A tail-following root
   scroll view refits to a smaller viewport before clipping. An enclosing
-  layout may still clip a nested region.
+  layout may still clip a nested region. All retained entries contribute
+  to the content width and scroll extent, even when outside the visible
+  area. The view snapshots its finite input at construction. Rendering
+  and scrolling do not consume the input again.
 - `Sparkline` maps finite samples to eight levels using the whole series
   range. A constant series uses the middle glyph. A narrow proposal keeps
   the newest samples. `BarChart` takes `(label, value)` pairs and scales

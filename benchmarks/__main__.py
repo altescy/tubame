@@ -84,12 +84,33 @@ def _positive(raw: str) -> int:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Tubame headless performance suite")
+    parser = argparse.ArgumentParser(description="Tubame performance suite")
     commands = parser.add_subparsers(dest="command", required=True)
     commands.add_parser("list", help="describe workloads")
     compare_cmd = commands.add_parser("compare", help="compare two compatible timing reports")
     compare_cmd.add_argument("before", type=Path)
     compare_cmd.add_argument("after", type=Path)
+    soak_cmd = commands.add_parser("soak", help="sample memory through a long scrolling session")
+    soak_cmd.add_argument("--steps", type=_positive, default=1000)
+    soak_cmd.add_argument("--items", type=_positive, default=1_000_000)
+    soak_cmd.add_argument("--width", type=_positive, default=120)
+    soak_cmd.add_argument("--height", type=_positive, default=40)
+    soak_cmd.add_argument("--output", type=Path)
+    terminal = commands.add_parser("terminal", help="measure a 30-step wheel burst in a private terminal")
+    terminal.add_argument("backend", choices=("pty", "tmux"))
+    terminal.add_argument("--samples", type=_positive, default=5)
+    terminal.add_argument("--output", type=Path)
+    replay = commands.add_parser("replay", help="measure live input traces and frame latency")
+    replay.add_argument("names", nargs="*", metavar="TRACE")
+    replay.add_argument("--samples", type=_positive, default=7)
+    replay.add_argument("--memory", action="store_true")
+    replay.add_argument("--output", type=Path)
+    replay.add_argument("--width", type=_positive, default=120)
+    replay.add_argument("--height", type=_positive, default=40)
+    replay.add_argument("--items", type=_positive, default=1000)
+    diff = commands.add_parser("compare-replay", help="compare replay reports")
+    diff.add_argument("before", type=Path)
+    diff.add_argument("after", type=Path)
     run = commands.add_parser("run", help="time selected workloads (default: all)")
     run.add_argument("names", nargs="*", metavar="CASE")
     run.add_argument("--samples", type=_positive, default=7)
@@ -112,7 +133,40 @@ def main() -> int:
     if args.command == "compare":
         compare(args.before, args.after)
         return 0
+    if getattr(args, "output", None) and args.output.exists():
+        raise ValueError(f"output already exists: {args.output}")
+    if args.command == "terminal":
+        from .terminal import pty_probe, tmux_probe
+
+        probe = pty_probe if args.backend == "pty" else tmux_probe
+        terminal_data = metadata(Config(120, 40, 1_000_000))
+        timings = [probe() for _ in range(args.samples)]
+        terminal_data.update(schema=3, backend=args.backend, timings=timings)
+        print(json.dumps(timings))
+        if args.output:
+            _save(args.output, terminal_data)
+        return 0
+    if args.command == "compare-replay":
+        from .latency import compare_traces
+
+        compare_traces(args.before, args.after)
+        return 0
     config = Config(args.width, args.height, args.items)
+    if args.command == "soak":
+        from .soak import soak
+
+        soak_data = soak(config, args.steps)
+        print(json.dumps(soak_data["checkpoints"]))
+        if args.output:
+            _save(args.output, soak_data)
+        return 0
+    if args.command == "replay":
+        from .latency import report as replay_report
+
+        data = replay_report(config, args.names, args.samples, args.memory)
+        if args.output:
+            _save(args.output, data)
+        return 0
     report = metadata(config)
     if args.command == "profile":
         directory: Path = args.out_dir
@@ -125,8 +179,6 @@ def main() -> int:
     names: list[str] = args.names or list(CASES)
     if len(set(names)) != len(names) or not set(names) <= CASES.keys():
         parser.error("unknown or repeated workload; see python -m benchmarks list")
-    if args.output and args.output.exists():
-        raise ValueError(f"output already exists: {args.output}")
     report["settings"] = {"samples": args.samples, "target_ms": args.target_ms, "memory": args.memory}
     results: list[Result] = []
     print(f"{'workload':20} {'median ms':>12} {'MAD ms':>10} {'loops':>8} {'peak B':>12} {'output B':>10}")

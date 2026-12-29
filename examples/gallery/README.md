@@ -1,0 +1,74 @@
+# Gallery
+
+```sh
+uv run python -m examples.gallery
+uv run python -m examples.gallery --inline
+```
+
+Explore eleven questions through a single trip. Each page pairs a small
+working interface with an experiment and the names of the components
+behind it. The notes sit alongside the demo at 80 × 20 cells or larger.
+In smaller windows a short introduction stays above the scrolling demo.
+Inline mode reserves up to 21 lines for the gallery.
+
+**A three-minute tour**
+
+1. **Layouts** — Press Down, then Enter. Watch the destination, progress
+   and highlighted stop change together. View code highlights calls from
+   the exhibit's source, including the overlay that labels the meter.
+2. **Choices** — Open Pages and choose Choices. Press Down to focus Sea.
+   Move right twice: the focus marker moves while the selected mode stays
+   put. Press Enter to update the tabs, picker and radio group together.
+3. **Collections** — Press Down and Enter to toggle Tokyo. A single choice
+   changes the tree, list and table. Move focus to Japan in the tree and
+   press Space to hide its children without discarding your selections.
+4. **Responsive** — Resize until the width shown inside the demonstration
+   crosses 54 columns. The three stops switch between a row and a column.
+   The number measures the space left for the demo after the guide is placed.
+
+Click **< Prev** or **Next >**. On the navigation buttons you can also press
+Left/Right or type `<` / `>`. Ctrl+N / Ctrl+P works across the gallery.
+Press Down on the toolbar to jump to the suggested experiment.
+Ctrl+R opens the page list. Use Up/Down and Enter to jump, or Escape to cancel.
+Full screen starts in Dark; inline starts with the terminal palette.
+Tab and Shift+Tab move focus. Click controls in full screen. Escape exits.
+
+| Control | Effect |
+| --- | --- |
+| Ctrl+R or Pages | Browse all examples |
+| Ctrl+T or Display → Theme | Terminal → Dark → Light |
+| Display → Symbols | Change the shared marks, panel borders and progress fill |
+| Ctrl+K | Toggle the gap after the focus marker |
+| Ctrl+G or View code | Show the Python function for the current page |
+| Page Up / Page Down | Scroll the exhibit or source |
+
+On **Buttons**, compare Book trip with the quieter Details action.
+Tab skips Sold out. The badge demonstrates a custom pressable.
+Run `NO_COLOR=1 uv run python -m examples.gallery` to see the same actions
+with text delimiters. Their positions and clickable areas stay the same.
+
+Next, try **Preferences**. Change the first stop, travel mode or email alerts.
+**Reset edits** discards the draft. **Apply changes** updates Layouts, Inputs,
+Choices and Content for this session. Unapplied edits survive page changes.
+On **Inputs**, edit either city field and look for the same city in the
+**Content** ticket, Python record and event log. **Feedback** runs a timer
+only while the live page is visible. **Rows** shows six departures at a
+time from a schedule of 1,000.
+
+**Workflows** offers four independent sessions:
+
+- [Checklist](checklist.py): Space checks a task, Right expands details, `r` reverses the order.
+- [Note](note.py): type a draft, review it and try clearing it. Escape backs out one dialog.
+- [Dual picker](dual_picker.py): type a query, Tab between panes, Ctrl+R to reorder them,
+  Ctrl+T to remove or restore Origin. Each pane uses its name as a stable
+  `Scope` for input, background searches and the progress timer.
+- [Route](trip.py): submit an empty form, then enter the same city twice.
+  Correct the arrival city and press Enter to see the route in the result line.
+  Run `uv run python -m examples.gallery.trip` directly for inline mode
+  or add `--full` for mouse support.
+
+Exit a workflow to return to the same page. The [shell](main.py) loads
+the source of the [exhibits](pages.py) before the first draw. The source
+panel shows the actual function; imports and the shared model live in the
+same file. The [guide](guide.py) pairs each function with its explanation,
+experiment and focus target. All sample data and changes are in memory.

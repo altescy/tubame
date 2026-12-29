@@ -4,6 +4,7 @@ from tubame import Color, Frame, Group, HStack, Plan, Proposal, Size, Slot, Spac
 from tubame._render.cells import glyphs
 from tubame._render.geometry import Tree
 from tubame._render.paint import differences, intervals, plain, snapshot
+from tubame._view.core import project
 from tubame.style import Row
 
 
@@ -13,15 +14,15 @@ def lines(tree: Tree, size: Size) -> tuple[str, ...]:
 
 def test_bounds_and_snapshots() -> None:
     row = HStack(Text("abcd"), Text("日本語"), gap=1)
-    assert lines(row.project(None), Size(5, 3)) == ("ab 日", "cd 本", "   語")
+    assert lines(project(row, None), Size(5, 3)) == ("ab 日", "cd 本", "   語")
     a = Text("ab").padding().frame(width=3)
     b = Text("ab").frame(width=3).padding()
-    assert lines(a.project(None), Size(5, 4)) == ("   ", " a ", " b ", "   ")
-    assert lines(b.project(None), Size(5, 4)) == ("     ", " ab  ", "     ")
+    assert lines(project(a, None), Size(5, 4)) == ("   ", " a ", " b ", "   ")
+    assert lines(project(b, None), Size(5, 4)) == ("     ", " ab  ", "     ")
     for view in (row, a, b, VStack(row, Spacer(), Text("Z")), HStack(Spacer(), Text("X")), Text("")):
         for width in range(17):
             for height in range(9):
-                output = lines(view.project(None), Size(width, height))
+                output = lines(project(view, None), Size(width, height))
                 assert len(output) <= height
                 assert all(sum(n for _, n in glyphs(s)) <= width for s in output)
 
@@ -29,16 +30,16 @@ def test_bounds_and_snapshots() -> None:
 def test_custom_layout_clips_wide_glyphs() -> None:
     for x in (-1, 0):
         tree = Group(lambda p, c, x=x: Plan(Size(1, 1), (Slot(x, 0, Proposal()),)), Text("日"))
-        assert lines(tree.project(None), Size(1, 1)) == (" ",)
+        assert lines(project(tree, None), Size(1, 1)) == (" ",)
     for invalid in (Plan(Size(2, 1), ()), Plan(Size(3, 1), (Slot(0, 0, Proposal()),))):
         with pytest.raises(ValueError):
-            lines(Group(lambda p, c, invalid=invalid: invalid, Text("X")).project(None), Size(2, 1))
+            lines(project(Group(lambda p, c, invalid=invalid: invalid, Text("X")), None), Size(2, 1))
 
 
 def test_row_replacement_matches_full_draw() -> None:
     frames: tuple[Frame, ...] = (
         *[
-            snapshot(Text(s).project(None), Size(20, 8), Theme())
+            snapshot(project(Text(s), None), Size(20, 8), Theme())
             for s in ("日本\nunchanged\nold", "a\nunchanged", "x\ny\nz")
         ],
         (),
@@ -58,7 +59,7 @@ def test_ascii_cells_preserve_links_style_and_theme() -> None:
     url = "https://example.org/a"
     text = Text("x", Span("x", link=url), Span("x", Style(bold=True)), "x", Span("日", link=url))
     for color in (Color.green, Color.red):
-        row = snapshot(text.project(None), Size(6, 1), Theme(foreground=color))[0]
+        row = snapshot(project(text, None), Size(6, 1), Theme(foreground=color))[0]
         assert row[0] == row[3] and not row[0].style.bold
         assert all(c.style.foreground == color for c in row)
         assert row[2].style.bold
@@ -70,12 +71,12 @@ def test_overlap_on_second_cell_of_a_wide_glyph() -> None:
     slots = (Slot(1, 0, Proposal()), Slot(0, 0, Proposal()))
     view = Group(lambda p, c: Plan(Size(2, 1), slots), Text("x"), Text("界"))
     with pytest.raises(ValueError, match="overlapping glyphs"):
-        snapshot(view.project(None), Size(2, 1), Theme())
+        snapshot(project(view, None), Size(2, 1), Theme())
 
 
 def test_changed_intervals_do_not_split_either_frames_wide_glyphs() -> None:
     def row(text: str) -> Row:
-        return snapshot(Text(text).project(None), Size(30, 1), Theme())[0]
+        return snapshot(project(Text(text), None), Size(30, 1), Theme())[0]
 
     assert intervals(row("a日b"), row("a界b")) == ((1, 3),)
     assert intervals(row("a日b"), row("ab日")) == ((1, 4),)

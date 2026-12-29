@@ -5,7 +5,7 @@ from dataclasses import dataclass
 
 from .._render.paint import differences, intervals
 from ..style import ColorDepth, Frame, Row
-from .ansi import encode
+from .ansi import encode, encode_runs
 
 
 def _update(previous: Frame | None, y: int, row: Row, depth: ColorDepth, *, full: bool) -> str:
@@ -19,16 +19,16 @@ def _update(previous: Frame | None, y: int, row: Row, depth: ColorDepth, *, full
     if old[0] != row[0] and old[1] != row[1] and old[-1] != row[-1] and old[width // 2] != row[width // 2]:
         return origin + encode(row, depth)
 
-    def run(start: int, end: int) -> str:
+    def run(start: int, end: int) -> tuple[str, Row]:
         if full:
             move = f"\x1b[{y + 1};{start + 1}H"
         else:
             move = "\r" + (f"\x1b[{start}C" if start else "")
-        return move + encode(row[start:end], depth)
+        return move, row[start:end]
 
     ranges = intervals(old, row)
     start, end = ranges[0]
-    parts: list[str] = []
+    parts: list[tuple[str, Row]] = []
     for left, right in ranges[1:]:
         # Six plain cells approximate one positioning sequence. Cap the
         # number of runs so a fragmented long link cannot inflate the patch.
@@ -41,7 +41,7 @@ def _update(previous: Frame | None, y: int, row: Row, depth: ColorDepth, *, full
     if not parts and start == 0 and end == width:
         return origin + encode(row, depth)
     parts.append(run(start, end))
-    patch = "".join(parts)
+    patch = encode_runs(parts, depth)
     # Each terminal column needs at least one UTF-8 byte in a complete row.
     # Only pay for both encodings when repeated styles or links might lose.
     cost = len(patch.encode())
@@ -129,7 +129,7 @@ class Screen:
         self._previous: Frame | None = None
 
     def enter(self) -> None:
-        modes = "\x1b[?1000h\x1b[?1006h" if self._mouse else ""
+        modes = "\x1b[?1002h\x1b[?1006h" if self._mouse else ""
         self._write(self._surface.enter(self._height) + modes + "\x1b[?25l\x1b[?2004h")
 
     def suspend(self, physical_rows: int) -> None:
@@ -165,7 +165,7 @@ class Screen:
 
     def leave(self) -> None:
         reset = "" if self._depth == ColorDepth.MONO else "\x1b[0m"
-        modes = "\x1b[?1006l\x1b[?1000l" if self._mouse else ""
+        modes = "\x1b[?1006l\x1b[?1002l" if self._mouse else ""
         self._write(
             modes + reset + "\x1b[?2004l" + self._surface.leave(len(self._previous or ()), self._height) + "\x1b[?25h"
         )

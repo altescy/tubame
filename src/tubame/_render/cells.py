@@ -3,10 +3,12 @@
 import unicodedata as ud
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
+from itertools import pairwise
 from typing import Literal
 
 from ..layout import Proposal
 from ..style import Span, Style
+from .grapheme import boundaries
 
 
 @dataclass(frozen=True, slots=True)
@@ -27,18 +29,57 @@ _ASCII = {chr(i): Glyph(chr(i), 1, _DEFAULT) for i in range(32, 127)}
 
 
 def glyphs(s: str) -> Iterator[tuple[str, Literal[0, 1, 2]]]:
-    for ch in ud.normalize("NFC", s):
-        cat = ud.category(ch)
-        if cat.startswith("C") or cat in ("Zl", "Zp"):
-            ch = "?"
-        yield ch, 0 if cat in ("Mn", "Me") else 2 if ud.east_asian_width(ch) in "WF" else 1
+    """Render a cluster atomically; never pass terminal controls through."""
+    if s.isascii():
+        for ch in s:
+            yield ch if " " <= ch <= "~" else "?", 1
+        return
+    for start, end in pairwise(boundaries(s)):
+        yield cluster_glyph(s[start:end])
+
+
+def cluster_glyph(source: str) -> tuple[str, Literal[0, 1, 2]]:
+    cluster = ud.normalize("NFC", source)
+    ch = cluster[0]
+    cat = ud.category(ch)
+    if cat.startswith("C") or cat in ("Zl", "Zp"):
+        return "?", 1
+    elif cat in ("Mn", "Me"):
+        return cluster, 0
+    else:
+        # Only the joiner and emoji tag sequences are safe format
+        # characters here. Other controls form their own grapheme.
+        wide = (
+            ud.east_asian_width(ch) in "WF"
+            or "\ufe0f" in cluster
+            or "\u20e3" in cluster
+            or (len(cluster) > 1 and "\U0001f1e6" <= ch <= "\U0001f1ff")
+        )
+        return cluster, 2 if wide else 1
+
+
+def _aligned(spans: tuple[Span, ...]) -> Iterator[Span]:
+    """Move a style boundary inside a grapheme to its trailing edge."""
+    if len(spans) < 2 or all(span.text.isascii() for span in spans):
+        yield from spans
+        return
+    text = "".join(span.text for span in spans)
+    stops = boundaries(text)
+    start = end = boundary = 0
+    for span in spans:
+        end += len(span.text)
+        while boundary < end:
+            boundary = next(stops)
+        if start < boundary:
+            yield replace(span, text=text[start:boundary])
+            start = boundary
 
 
 def columns(line: Line) -> int:
     return sum(g.width for g in line)
 
 
-def wrap(spans: tuple[Span, ...], p: Proposal) -> tuple[Line, ...]:
+def wrap(spans: tuple[Span, ...], p: Proposal, *, isolated: bool = False) -> tuple[Line, ...]:
     """Wrap across span boundaries. Combining marks keep the base glyph's style."""
     if p.width == 0 or p.height == 0:
         return ()
@@ -47,7 +88,7 @@ def wrap(spans: tuple[Span, ...], p: Proposal) -> tuple[Line, ...]:
     col = 0
     # Other plain glyphs are shared only within this wrap, with bounded scratch space.
     repeated: dict[str, Glyph] = {}
-    for span in spans:
+    for span in spans if isolated else _aligned(spans):
         plain = span.link is None and span.style is _DEFAULT
         for i, source in enumerate(span.text.split("\n")):
             if i:
@@ -77,7 +118,7 @@ def wrap(spans: tuple[Span, ...], p: Proposal) -> tuple[Line, ...]:
                 continue
             for ch, width in glyphs(source):
                 if width == 0:
-                    if row:
+                    if row and not isolated:
                         row[-1] = replace(row[-1], text=ud.normalize("NFC", row[-1].text + ch))
                     continue
                 if p.width is not None and width > p.width:

@@ -3,7 +3,7 @@ from collections.abc import AsyncIterator
 
 import pytest
 
-from tubame import batch, cancel, every, stream, task
+from tubame import batch, cancel, cancel_scope, every, stream, task
 from tubame._work import Delivery, Work
 
 
@@ -72,5 +72,85 @@ def test_invalid_plan() -> None:
             with pytest.raises(ValueError, match="duplicate"):
                 work.reconcile((every("x", 1, 1), every("x", 2, 2)))
             assert not work.running
+
+    asyncio.run(scenario())
+
+
+def test_subtree_cancels_pending_results_before_reuse() -> None:
+    async def value() -> int:
+        return 1
+
+    async def scenario() -> None:
+        queue: asyncio.Queue[Delivery[int]] = asyncio.Queue()
+        async with asyncio.TaskGroup() as group:
+            work = Work[int](group, queue.put_nowait)
+            named = task(value, key="load")
+            anon = task(value)
+            jobs = batch(named, anon, anon, named.scope("b")).scope("a").map(lambda _: 0)
+            work.schedule(batch(jobs, named.scope("a/b"), named.scope("ab"), named))
+            old = [await queue.get() for _ in range(7)]
+            work.schedule(batch(cancel_scope("a"), jobs))
+            fresh = [await queue.get() for _ in range(4)]
+            assert [event.value for event in old if work.accept(event)] == [1, 1, 1]
+            assert all(work.accept(event) for event in fresh)
+            assert not work.jobs
+
+    asyncio.run(scenario())
+
+
+def test_cancellation_resistant_child_and_other_owner() -> None:
+    async def scenario() -> None:
+        queue: asyncio.Queue[Delivery[int]] = asyncio.Queue()
+        running = asyncio.Event()
+
+        async def slow() -> int:
+            running.set()
+            try:
+                await asyncio.Future[None]()
+            except asyncio.CancelledError:
+                return 1
+            raise AssertionError
+
+        async def fresh() -> int:
+            return 2
+
+        async with asyncio.TaskGroup() as group:
+            work = Work[int](group, queue.put_nowait)
+            work.schedule(task(slow).scope("pane").scope("root"))
+            await running.wait()
+            work.schedule(batch(cancel_scope("pane"), task(fresh).scope("pane")).scope("root"))
+        done = queue.get_nowait()
+        assert work.accept(done) and done.value == 2
+        assert queue.empty() and not work.jobs
+
+    asyncio.run(scenario())
+
+
+def test_scoped_sources_reorder_retain_and_reopen() -> None:
+    async def scenario() -> None:
+        queue: asyncio.Queue[Delivery[str]] = asyncio.Queue()
+        starts: list[int] = []
+
+        async def values() -> AsyncIterator[int]:
+            starts.append(1)
+            yield 1
+
+        async with asyncio.TaskGroup() as group:
+            work = Work[str](group, queue.put_nowait)
+            source = stream("load", values)
+            a = source.scope("a").map(lambda _: "a")
+            b = source.map(lambda _: "b").scope("b")
+            work.reconcile((a, b))
+            pending = [await queue.get(), await queue.get()]
+            work.reconcile((b, a))
+            with pytest.raises(ValueError, match="duplicate"):
+                work.reconcile((a, a))
+            work.schedule(cancel_scope("b"))
+            work.reconcile((b,))
+            work.reconcile((a, b))
+            assert [event.value for event in pending if work.accept(event)] == ["b"]
+            fresh = await queue.get()
+            assert work.accept(fresh) and fresh.value == "a"
+            assert len(starts) == 3
 
     asyncio.run(scenario())
