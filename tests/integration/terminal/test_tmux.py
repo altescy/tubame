@@ -98,10 +98,23 @@ def test_repeated_resize(term: Emulator, mode: str, monkeypatch: pytest.MonkeyPa
 def test_resize_bursts(term: Emulator, mode: str) -> None:
     term.launch("tests/integration/terminal/apps/resize_app.py", mode, height=21)
     term.see("› EXIT")
-    for _ in range(3):
-        for w, h in [(88, 19), (40, 13), (21, 8), (107, 31), (39, 14), (68, 20)]:
-            term.tmux("resize-window", "-x", str(w), "-y", str(h))
-        assert_viewport(term, mode == "full", 68, 20)
+    assert_viewport(term, mode == "full", 46, 21)
+    # Let the application remove the old frame before tmux reflows it
+    # through several sizes without giving the PTY a turn to run.
+    for width in (68, 72, 68):
+        term.tmux("resize-window", "-x", "88", "-y", "19")
+        if mode != "full":
+            deadline = time.monotonic() + 3
+            while "› EXIT" in term.tmux("capture-pane", "-p"):
+                if time.monotonic() > deadline:
+                    pytest.fail("Inline frame was not suspended on resize")
+        commands: list[str] = []
+        for w, h in [(40, 13), (21, 8), (107, 31), (39, 14), (width, 20)]:
+            if commands:
+                commands.append(";")
+            commands.extend(("resize-window", "-x", str(w), "-y", str(h)))
+        term.tmux(*commands)
+        assert_viewport(term, mode == "full", width, 20)
     term.send("Enter")
     result = term.see("PROMPT:0")
     assert "RESTORED" in result

@@ -77,8 +77,9 @@ jobs:
           assert not requires("tubame")
           assert Path(tubame.__file__).with_name("py.typed").is_file()
           state = app.start()
-          for key in ("\r", "\t"):
+          for key in ("\r", "\t", "\t"):
               state, _ = app.key(state, key)
+          assert state.focus == ("ok",)
           assert app.key(state, "\r") == tubame.Done(Model(1))
           guide = gallery()
           for index in range(len(PAGES)):

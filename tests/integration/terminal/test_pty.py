@@ -164,6 +164,21 @@ def test_resize_monitor_lifetime(host_owns_signal: bool) -> None:
         signal.signal(signal.SIGWINCH, original)
 
 
+def test_inline_resize_burst_settles_once() -> None:
+    async def exercise(slave: int) -> None:
+        queue: asyncio.Queue[Input | End | Resize] = asyncio.Queue()
+        with _terminal.monitor(slave, slave, os.get_terminal_size(slave), queue.put_nowait, inline=True):
+            async with asyncio.timeout(3):
+                for size in ((19, 88), (8, 21), (10, 40)):
+                    termios.tcsetwinsize(slave, size)
+                    assert await queue.get() == Resize(settled=False)
+                assert await queue.get() == Resize(settled=True)
+                assert queue.empty()
+
+    with terminal() as (_, slave):
+        asyncio.run(exercise(slave))
+
+
 @pytest.mark.parametrize("mode", [FullScreen(mouse=True), Inline(keep=False)])
 def test_failed_source_restores_session(mode: FullScreen | Inline, monkeypatch: pytest.MonkeyPatch) -> None:
     async def exercise(slave: int) -> None:
