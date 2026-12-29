@@ -41,6 +41,17 @@ def test_malformed_data_and_timeout() -> None:
     assert decoder.feed(b"hidden\x1b[201~ok") == [Paste("hidden"), Key("o"), Key("k")]
 
 
+def test_consecutive_escapes_preserve_the_pending_key() -> None:
+    escape = Key(KeyCode.ESCAPE)
+    decoder = Decoder()
+    assert decoder.feed(b"\x1b\x1b") == [escape]
+    assert decoder.expire() == escape
+    assert decoder.feed(b"\x1b") == []
+    assert decoder.feed(b"\x1b[A") == [escape, Key(KeyCode.UP)]
+    assert decoder.feed(b"\x1b\x1bx") == [escape, Key("x", alt=True)]
+    assert decoder.expire() is None
+
+
 def test_paste_limit_and_drag_protocol() -> None:
     decoder = Decoder()
     start, end = b"\x1b[200~", b"\x1b[201~"

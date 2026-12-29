@@ -12,6 +12,7 @@ from tubame import (
     ControlState,
     Dialog,
     Done,
+    FocusGroup,
     FullScreen,
     HStack,
     Key,
@@ -147,6 +148,34 @@ def test_overlay_and_modal_block_background() -> None:
         app = App[int, int](initial=0, view=lambda _, content=content: content, update=lambda m, _: Done(m))
         start = app.start()
         assert ongoing(app.mouse(start, Mouse(x, y, DOWN), size=size)) == start
+
+
+def test_modal_owns_scroll_input_even_with_shared_scope_prefix() -> None:
+    size = Size(24, 6)
+    background = ScrollView(Text("0\n1\n2\n3\n4"), height=2).scope("dlg")
+    modal = FocusGroup("dlg", Text("modal"), modal=True)
+    app = App[int, int](
+        initial=0, view=lambda _: VStack(background, modal), update=lambda m, _: (m, request_scroll("dlg", by=1))
+    )
+    state = app.start()
+    assert ongoing(app.key(state, KeyCode.PAGE_DOWN, size=size)).lines(size) == state.lines(size)
+    assert ongoing(app.mouse(state, Mouse(0, 0, DOWN), size=size)).lines(size) == state.lines(size)
+    assert ongoing(app.send(state, 1, size=size)).lines(size) == state.lines(size)
+
+
+def test_only_innermost_modal_pane_can_scroll() -> None:
+    size = Size(12, 6)
+    pane = ScrollView(Text("0\n1\n2\n3\n4"), height=2)
+    inner = FocusGroup("inner", pane, modal=True)
+    outer = FocusGroup("outer", VStack(pane.scope("other"), inner), modal=True)
+    app = App[int, int](
+        initial=0, view=lambda _: outer, update=lambda m, _: (m, request_scroll("outer", "inner", by=2))
+    )
+    state = app.start()
+    expected = ongoing(app.key(state, KeyCode.PAGE_DOWN, size=size)).lines(size)
+    assert expected == ("0", "1", "2", "3")
+    assert ongoing(app.send(state, 1, size=size)).lines(size) == expected
+    assert ongoing(app.mouse(state, Mouse(0, 2, DOWN), size=size)).lines(size) == ("0", "1", "3", "4")
 
 
 def test_lazy_passive_rows_wrap_and_reuse() -> None:

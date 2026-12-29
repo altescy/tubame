@@ -11,6 +11,8 @@ canvas records the stack of measured viewports, including their blank
 space. An overlay can replace this stack at the probed cell. A matching
 binding on a hovered control wins; otherwise walk the measured stack
 inside out and consume the first movement within the active modal.
+Mark inactive panes during route composition. Preserve their origins across
+modal changes and exclude them from wheel, page and command routing.
 The root focus clip has no scroll identity. Page keys use the focused
 subtree. Neither path fabricates an arrow event.
 
@@ -597,6 +599,8 @@ stay independent.
 - Combine up to six identical buffered wheel events for flat panes without
   a matching binding, modal or subscription. Keep the first different event
   for the next iteration. Nested panes need individual boundary checks.
+  For virtual windows, resolve intermediate origins when a burst crosses
+  the measured slice. The row used as an anchor affects later reflow.
   Skip unchanged pointer frames with no command. Share immutable unlinked
   ASCII cells across frames for up to 64 resolved styles.
 - Index by scoped target path or passive row ordinal and exact finite-width proposal.
@@ -910,6 +914,8 @@ timers, the active screen, the previous frame and the task group. Acquire
 resources only after validating streams. Register cleanup immediately at each
 acquisition. Prevent new work on teardown. Keep attribute restoration outside
 screen cleanup so a bad write cannot leave the shell in cbreak mode.
+Derive cbreak attributes from a copy of the saved settings. Clear `IXON`
+and `ICRNL` for control bindings and literal paste framing, retaining `ISIG`.
 
 Decode input incrementally. Keep incomplete byte sequences separate from
 escape-sequence state. Bound parser buffers and escape timeouts. Only the

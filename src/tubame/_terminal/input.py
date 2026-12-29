@@ -95,6 +95,8 @@ class Decoder:
                     self._prefix = ""
                     self._mode = "text"
             elif ch == "\x1b":
+                if self._mode == "escape":
+                    result.append(Key(KeyCode.ESCAPE))
                 self._mode = "escape"
                 self._prefix = ""
             elif self._mode == "escape":

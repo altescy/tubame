@@ -5,6 +5,11 @@
 These entries describe development milestones. No distribution release
 is implied by the milestone numbers.
 
+- Ctrl+S and Ctrl+Q reach key bindings. Pasting CRLF inserts one line
+  break, and consecutive Escape presses no longer lose the first key.
+- Modal scroll input stays within the active subtree even when scopes
+  share a prefix. Batched wheel steps preserve the same virtual row
+  after resizing as individual steps.
 - `LogView` indexes the retained history and renders only entries that
   intersect its viewport. The default retains all entries for scrolling.
 - **0.25:** `View.bind`, `App.key` and `Pilot.press` accept a character,

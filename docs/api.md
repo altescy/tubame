@@ -456,8 +456,11 @@ to see a block caret; `state.lines(size)` omits styles.
 any combining characters. `app.paste(state, text, size=size)` replaces
 the range as one change. A real terminal must support bracketed paste;
 the decoder discards payloads above 65,536 characters. There is no
-clipboard access. Escape and Ctrl+C retain their usual application and
-interrupt behavior.
+clipboard access. CRLF in a paste counts as one line break.
+
+Ctrl+S and Ctrl+Q are available for bindings. Ctrl+C remains an interrupt.
+Two consecutive Escape bytes deliver the first Escape immediately; the
+second can start another sequence or resolve as Escape after 50 ms.
 
 Use `state.focus_paths()` to inspect the active Tab order without painting
 rows. Consume just the prefix you need for large collections. Disabled

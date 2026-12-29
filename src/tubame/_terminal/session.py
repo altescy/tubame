@@ -85,7 +85,11 @@ def screen(
         saved = termios.tcgetattr(reader)
         sys.stdout.flush()
         try:
-            tty.setcbreak(reader, termios.TCSANOW)
+            mode = saved.copy()
+            tty.cfmakecbreak(mode)
+            # Deliver Ctrl+S/Q and preserve CRLF for the paste normalizer.
+            mode[0] &= ~(termios.IXON | termios.ICRNL)
+            termios.tcsetattr(reader, termios.TCSANOW, mode)
             try:
                 surface.enter()
                 yield surface

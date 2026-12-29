@@ -325,7 +325,7 @@ def ScrollView[M](content: View[M], *, height: int, offset: int | None = 0, foll
         return geo.Tree(node, None if child.selected is None else (0, *child.selected))
 
     lookup = routes.row_lookup()
-    pane = Viewport(lookup, height=height, offset=offset, follow=follow_focus)
+    pane = Viewport(lookup, height=height, offset=offset, follow=follow_focus, active=not routes.modals)
     panes = (*(replace(child.inside(-1), depth=child.depth + 1) for child in routes.panes), pane)
     automatic = follow_focus and offset == 0 and bool(routes.entries)
     render = (

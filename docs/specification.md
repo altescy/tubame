@@ -823,8 +823,10 @@ Named keys are `ENTER`, `TAB`, `ESCAPE`, `BACKSPACE`, `DELETE`, `LEFT`,
 `RIGHT`, `UP`, `DOWN`, `HOME`, `END`, `PAGE_UP` and `PAGE_DOWN`.
 Use `Key("a", ctrl=True)` for Ctrl+A. The decoder recognizes common CSI
 and SS3 cursor sequences, CSI modifier parameters and Shift+Tab. Alt uses
-an Escape prefix; an isolated Escape resolves after 50 ms. Ordinary shifted
-letters arrive as uppercase characters. Control bytes shared with Tab,
+an Escape prefix; an isolated Escape resolves after 50 ms. A second Escape
+emits the pending Escape immediately and starts a new prefix. Ctrl+S and
+Ctrl+Q reach bindings instead of pausing and resuming terminal output.
+Ordinary shifted letters arrive as uppercase characters. Control bytes shared with Tab,
 Backspace or Enter use their named meanings. Unbound plain Page Up and Page Down pan the focused viewport or the sole viewport when no control has focus.
 
 **Change from v0.3.1:** arrow sequences formerly discarded by the terminal
@@ -916,12 +918,15 @@ anchors. The root continues to follow active focus only.
 A wheel step moves three **terminal lines** in the innermost scroll
 viewport under the pointer. A visible blank cell inside that viewport
 counts; an opaque overlay and a modal sibling block input behind them.
+Only panes inside the active modal subtree accept wheel, page and scroll
+requests, even if a sibling shares the modal's path prefix.
 At an edge, try the enclosing scroll viewport. A partial step consumes
 the event. With no eligible viewport, do nothing. The terminal-owned
 scrollback and root focus clip are outside this chain.
 
 During live input, identical unbound wheel events already waiting in
-the queue can share a draw. Each step still counts. A change of position,
+the queue can share a draw. Each step still counts, including its effect
+on the scroll origin after a later resize. A change of position,
 direction or event kind ends the run. Explicit bindings receive individual
 events. No timer delays the first step.
 

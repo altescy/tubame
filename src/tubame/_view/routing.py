@@ -30,6 +30,7 @@ class Viewport:
     slot: tuple[int, ...] = ()
     offset: int | None = 0
     follow: bool = True
+    active: bool = True
 
     @property
     def key(self) -> PaneKey:
@@ -237,6 +238,14 @@ class Routes(Generic[M_co]):  # noqa: UP046
 
     def __post_init__(self) -> None:
         _check(self.entries, self.hidden)
+
+    @property
+    def active_panes(self) -> tuple[Viewport, ...]:
+        if not self.modals:
+            return self.panes
+        # A shared key cannot identify which layer was hit or moved.
+        blocked = {p.key for p in self.panes if not p.active}
+        return tuple(p for p in self.panes if p.key not in blocked)
 
     def single(self) -> bool:
         return len(self.entries) == 1 and (isinstance(self.entries[0], Control) or len(self.entries[0].paths.keys) == 1)
@@ -464,7 +473,6 @@ def combine[M](children: tuple[Routes[M], ...]) -> Routes[M]:
         return EMPTY
     entries = tuple(c for child in children for c in child.entries)
     viewports = tuple(v for child in children for v in child.viewports)
-    panes = tuple(v.inside(i) for i, c in enumerate(children) for v in c.panes)
     for index in reversed(range(len(children))):
         child = children[index]
         if child.modals:
@@ -479,5 +487,12 @@ def combine[M](children: tuple[Routes[M], ...]) -> Routes[M]:
                 if i != index
                 for c in item.entries
             )
+            # Preserve background origins, but never route through them.
+            panes = tuple(
+                v.inside(i) if i == index else replace(v.inside(i), active=False)
+                for i, item in enumerate(children)
+                for v in item.panes
+            )
             return replace(child, modals=layers, viewports=viewports, hidden=hidden, panes=panes)
+    panes = tuple(v.inside(i) for i, c in enumerate(children) for v in c.panes)
     return Routes(entries, tuple(b for child in children for b in child.bindings), viewports=viewports, panes=panes)

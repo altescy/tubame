@@ -324,6 +324,56 @@ def test_coalesced_wheel_matches_single_steps_through_wrapping() -> None:
             assert state.lines(size) == reference.lines(size)
 
 
+@pytest.mark.parametrize("resize", [False, True])
+def test_live_lazy_scroll_matches_single_steps_across_modals(resize: bool) -> None:
+    from random import Random
+
+    from tubame import KeyCode, LazyVStack, Mouse, MouseButton, ZStack, none
+
+    def row(i: int) -> View[Never]:
+        return Text(f"{i:02} " + "日" * (i % 5)).expand()
+
+    toggle = Key(KeyCode.ESCAPE)
+
+    def application(rows: View[Never]) -> App[bool, bool]:
+        def view(opened: bool) -> View[bool]:
+            pane = ScrollView(rows, height=5).scope("help")
+            if opened:
+                return ZStack(pane, FocusGroup("help", Text("Help"), modal=True)).bind(toggle, False)
+            return pane.bind(toggle, True)
+
+        return App(initial=False, view=view, update=lambda _, opened: (opened, none()))
+
+    live = application(LazyVStack(48, content=row))
+    # Lazy panes retain a row ordinal on reflow; eager stacks retain a line offset.
+    baseline = live if resize else application(VStack(*(row(i) for i in range(48))))
+    state, reference = live.start(), baseline.start()
+    renderer = Renderer()
+    rng = Random(42)
+    mode = FullScreen(mouse=True)
+    for i in range(60):
+        width = (12, 7, 9)[i // 5 % 3] if resize else 7
+        size, frame = renderer.render(state, mode, width, 5)
+        assert state.model == reference.model
+        assert frame == state.cells(size, fill=True) == reference.cells(size, fill=True)
+        if i % 10 in (4, 7):
+            step = renderer.keyboard(live, state, toggle, size)
+            other = baseline.key(reference, toggle, size=size)
+            assert not isinstance(other, Done)
+            reference = other[0]
+        else:
+            event = Mouse(0, 2, rng.choice((MouseButton.WHEEL_DOWN, MouseButton.WHEEL_UP)))
+            steps = 1 if state.model else rng.randint(1, 6)
+            step = renderer.pointer(live, state, event, size, steps)
+            for _ in range(steps):
+                other = baseline.mouse(reference, event, size=size)
+                assert not isinstance(other, Done)
+                reference = other[0]
+        assert not isinstance(step, Done)
+        state = step[0]
+        assert state.cells(size, fill=True) == reference.cells(size, fill=True)
+
+
 @pytest.mark.parametrize("count", [100, 1000, 10_000, 100_000, 1_000_000])
 def test_live_scroll_cost_depends_on_window(count: int) -> None:
     from tubame import LazyVStack, Mouse, MouseButton, request_scroll
@@ -358,6 +408,13 @@ def test_live_scroll_cost_depends_on_window(count: int) -> None:
             key[0] for key, value in renderer.previous.items() if key in previous and previous[key][1] is value[1]
         }
         assert len(reused) >= 17
+
+    # A whole burst fits inside the last measurement; it needs no new row builders.
+    calls.clear()
+    step = renderer.pointer(app, state, Mouse(1, 1, MouseButton.WHEEL_DOWN), size, 6)
+    assert not isinstance(step, Done) and not calls
+    _, frame = renderer.render(step[0], mode, 80, 20)
+    assert "".join(c.text for c in frame[0]).strip() == "36"
 
 
 def test_keyboard_scroll_measures_changed_model() -> None:

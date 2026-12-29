@@ -16,7 +16,7 @@ from ._render.reuse import Entries, Measurements, Projections, Rows
 from ._subscription import Subscription
 from ._view import View
 from ._view.core import project, routes_of, view_key
-from ._view.routing import Anchor
+from ._view.routing import Anchor, Routes
 from .layout import Proposal, Size
 from .style import ColorDepth, Frame, Style, Theme
 
@@ -225,10 +225,8 @@ def _scroll[S, M](
     path, by = request
     session = _session(state)
     routes = routes_of(session.view)
-    if routes.modals and path[: len(routes.modals[-1])] != routes.modals[-1]:
-        return state
     panes = [p for p in routes.panes if p.prefix == path and not p.slot]
-    if len(panes) != 1:
+    if len(panes) != 1 or not panes[0].active:
         return state
     key = panes[0].key
     if by in ("start", "end"):
@@ -253,8 +251,7 @@ def _page[S, M](state: State[S, M], down: bool, measure: _Measure) -> State[S, M
     """Page the closest focused viewport. Never guess between unrelated panes."""
     routes = routes_of(_session(state).view)
     focus = state.focus
-    modal = routes.modals[-1] if routes.modals else ()
-    active = [p for p in routes.panes if p.prefix[: len(modal)] == modal]
+    active = routes.active_panes
     keys = {p.key for p in active if focus is not None and p.contains(focus)}
     if not keys and focus is None and len(active) == 1:
         keys.add(active[0].key)
@@ -285,6 +282,76 @@ def _pans[M](session: _Session[M], view: View[M], reveal: FocusPath | None) -> t
         if (pane := panes.get(pan.key)) is not None
         and (pan.anchor is None or pane.contains(pan.anchor.path))
         and not (reveal is not None and pane.follow and pane.contains(reveal))
+    )
+
+
+def _reconcile_focus[S, M](
+    state: State[S, M], routes: Routes[M], requested: FocusPath | None
+) -> tuple[FocusPath | None, tuple[FocusPath | None, ...]]:
+    """Pop closed layers before recording the return path for newly opened layers."""
+    previous = _session(state)
+    old = routes_of(previous.view).modals
+    new = routes.modals
+    target = state.focus
+    history = previous.history
+    if old != new:
+        common = 0
+        for left, right in zip(old, new, strict=False):
+            if left != right:
+                break
+            common += 1
+        if common < len(old):
+            target = history[common]
+        history = history[:common]
+        if common < len(new):
+            history += (target,) + (None,) * (len(new) - common - 1)
+            target = None
+    if requested is not None and routes.contains(requested):
+        target = requested
+    return routes.resolve(target), history
+
+
+def _reconcile_editor[S, M](
+    state: State[S, M], routes: Routes[M], path: FocusPath | None
+) -> tuple[int | None, int | None, bool]:
+    """Keep editor offsets on surviving grapheme boundaries after a controlled update."""
+    previous = _session(state)
+    prior_routes = routes_of(previous.view)
+    if state.cursor is None or path != state.focus or prior_routes.modals != routes.modals:
+        return None, None, False
+    editor = routes.editor(path)
+    if editor is None or editor.stops is None:
+        return None, None, False
+    stops = editor.stops
+    dragging = False
+    if previous.dragging:
+        prior = prior_routes.editor(path)
+        dragging = prior is not None and prior.value == editor.value and prior.multiline == editor.multiline
+
+    def clamp(offset: int) -> int:
+        return stops[min(bisect_left(stops, offset), len(stops) - 1)]
+
+    anchor = previous.selection_anchor
+    return clamp(state.cursor), None if anchor is None else clamp(anchor), dragging
+
+
+def _reconcile_scroll[S, M](
+    displayed: State[S, M],
+    previous: _Session[M],
+    tree: View[M],
+    path: FocusPath | None,
+    cursor: int | None,
+    requested: FocusPath | None,
+    measure: _Measure | None,
+) -> tuple[tuple[Anchor, ...], tuple[geometry.Position, ...], tuple[geometry.Pan, ...]]:
+    """Anchor to the displayed frame and keep manual origins through modal changes."""
+    moved = path != displayed.focus or cursor != displayed.cursor
+    same_layers = routes_of(previous.view).modals == routes_of(tree).modals
+    reveal = requested == path or (same_layers and moved)
+    return (
+        _anchors(displayed, tree, path),
+        _positions(displayed, tree, path, measure if requested is not None or moved else None),
+        _pans(previous, tree, path if reveal else None),
     )
 
 
@@ -492,74 +559,26 @@ class App[S, M]:
             return _scroll(state, cmd.scroll, size, measure), replace(cmd, scroll=None)
         tree = self.view(model)
         routes = routes_of(tree)
-        old = routes_of(previous.view).modals
-        new = routes.modals
-        target = state.focus
-        history = previous.history
-        if old != new:
-            common = 0
-            for left, right in zip(old, new, strict=False):
-                if left != right:
-                    break
-                common += 1
-            if common < len(old):
-                target = history[common]
-            history = history[:common]
-            if common < len(new):
-                history += (target,) + (None,) * (len(new) - common - 1)
-                target = None
         requested = cmd.focus
-        if requested is not None and size is not None and measure is None:
-            measure = _measure(displayed, size)
-        if cmd.focus is not None:
-            if routes.resolve(cmd.focus) == cmd.focus:
-                target = cmd.focus
+        if requested is not None:
+            if size is not None and measure is None:
+                measure = _measure(displayed, size)
             cmd = replace(cmd, focus=None)
-        path = routes.resolve(target)
-        cursor = state.cursor if path == state.focus and old == new else None
-        anchor = _session(state).selection_anchor if cursor is not None else None
-        dragging = False
-        if cursor is not None:
-            editor = routes.editor(path)
-            stops = editor.stops if editor is not None else None
-            if previous.dragging and editor is not None:
-                prior = routes_of(previous.view).editor(path)
-                dragging = prior is not None and prior.value == editor.value and prior.multiline == editor.multiline
-            if stops is None:
-                cursor = anchor = None
-            else:
-                # Inserting text can join a neighboring cluster. Controlled updates
-                # can also replace or truncate the value.
-                cursor = stops[min(bisect_left(stops, cursor), len(stops) - 1)]
-                if anchor is not None:
-                    anchor = stops[min(bisect_left(stops, anchor), len(stops) - 1)]
-        result = State(
-            model,
-            path,
-            _Session(
-                tree,
-                history,
-                self._theme(model),
-                previous.monochrome,
-                _anchors(displayed, tree, path),
-                _positions(
-                    displayed,
-                    tree,
-                    path,
-                    measure if requested is not None or displayed.focus != path or displayed.cursor != cursor else None,
-                ),
-                anchor,
-                dragging,
-                _pans(
-                    previous,
-                    tree,
-                    path
-                    if requested == path or (old == new and (path != displayed.focus or cursor != displayed.cursor))
-                    else None,
-                ),
-            ),
-            cursor,
+        path, history = _reconcile_focus(state, routes, requested)
+        cursor, anchor, dragging = _reconcile_editor(state, routes, path)
+        anchors, positions, pans = _reconcile_scroll(displayed, previous, tree, path, cursor, requested, measure)
+        session = _Session(
+            view=tree,
+            history=history,
+            theme=self._theme(model),
+            monochrome=previous.monochrome,
+            anchors=anchors,
+            positions=positions,
+            selection_anchor=anchor,
+            dragging=dragging,
+            pans=pans,
         )
+        result = State(model, path, session, cursor)
         if cmd.scroll is not None:
             result = _scroll(result, cmd.scroll, size)
             cmd = replace(cmd, scroll=None)
@@ -634,12 +653,21 @@ class App[S, M]:
         for box in reversed(boxes):
             info = box.clip
             assert info is not None
-            if not any(p.key == info.key for p in routes.panes):
+            if not any(p.key == info.key for p in routes.active_panes):
                 continue
-            if routes.modals:
-                modal = routes.modals[-1]
-                if info.key[0][: len(modal)] != modal:
-                    continue
+            # Inside the measured slice, one shift finds the same row anchor.
+            # Crossing an omitted edge needs intermediate origins for later reflow.
+            top = -box.plan.slots[0].y + delta
+            omitted = (info.before and top < 0) or (info.after and top >= box.children[0].plan.size.height)
+            if steps > 1 and omitted and (info.ordinal or info.windowed):
+                current = state
+                for _ in range(steps):
+                    moved = self._wheel(current, event, size, measure, 1)
+                    if isinstance(moved, Done) or moved[1] != none() or moved[0] is current:
+                        return moved
+                    current = moved[0]
+                    measure = _measure(current, size)
+                return current, none()
             result = _pan(state, measure(), box, delta)
             if result is not state:
                 return result, none()

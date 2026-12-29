@@ -12,7 +12,7 @@ from contextlib import contextmanager
 
 import pytest
 
-from tubame import App, Button, Done, FullScreen, Inline, Input, Key, KeyCode, Text, none, stream
+from tubame import App, Button, Done, FullScreen, Inline, Input, Key, KeyCode, Paste, Text, none, stream
 from tubame._events import End, Resize
 from tubame._terminal import session as _terminal
 
@@ -57,6 +57,24 @@ def test_incremental_reader() -> None:
 
     with terminal() as (master, slave):
         saved = termios.tcgetattr(slave)
+        asyncio.run(exercise(master, slave))
+        assert termios.tcgetattr(slave) == saved
+
+
+def test_control_keys_and_paste_reach_decoder_verbatim() -> None:
+    async def exercise(master: int, slave: int) -> None:
+        queue: asyncio.Queue[Input | End] = asyncio.Queue()
+        with _terminal.screen(slave, slave, 3, full=True, keep=False), _terminal.listen(slave, queue.put_nowait):
+            os.write(master, b"\x13\x11\x1b[200~a\r\nb\x1b[201~")
+            async with asyncio.timeout(2):
+                assert await queue.get() == Key("s", ctrl=True)
+                assert await queue.get() == Key("q", ctrl=True)
+                assert await queue.get() == Paste("a\r\nb")
+
+    with terminal() as (master, slave):
+        saved = termios.tcgetattr(slave)
+        saved[0] |= termios.IXON | termios.ICRNL
+        termios.tcsetattr(slave, termios.TCSANOW, saved)
         asyncio.run(exercise(master, slave))
         assert termios.tcgetattr(slave) == saved
 
