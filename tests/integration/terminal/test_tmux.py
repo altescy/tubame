@@ -99,17 +99,14 @@ def test_resize_bursts(term: Emulator, mode: str) -> None:
     term.launch("tests/integration/terminal/apps/resize_app.py", mode, height=21)
     term.see("› EXIT")
     assert_viewport(term, mode == "full", 46, 21)
-    # Let the application remove the old frame before tmux reflows it
-    # through several sizes without giving the PTY a turn to run.
+    # tmux may apply the whole command list before the app runs. Start
+    # with a frame that fits every intermediate width so reflow cannot
+    # move application rows above the cursor before the first SIGWINCH.
     for width in (68, 72, 68):
-        term.tmux("resize-window", "-x", "88", "-y", "19")
-        if mode != "full":
-            deadline = time.monotonic() + 3
-            while "› EXIT" in term.tmux("capture-pane", "-p"):
-                if time.monotonic() > deadline:
-                    pytest.fail("Inline frame was not suspended on resize")
+        term.tmux("resize-window", "-x", "21", "-y", "19")
+        assert_viewport(term, mode == "full", 21, 19)
         commands: list[str] = []
-        for w, h in [(40, 13), (21, 8), (107, 31), (39, 14), (width, 20)]:
+        for w, h in [(88, 19), (40, 13), (21, 8), (107, 31), (39, 14), (width, 20)]:
             if commands:
                 commands.append(";")
             commands.extend(("resize-window", "-x", str(w), "-y", str(h)))

@@ -944,11 +944,13 @@ Use the deterministic [resize application](../tests/integration/terminal/apps/re
 and [emulator tests](../tests/integration/terminal/test_tmux.py) to compare the entire
 visible pane, including empty rows and the shell prefix. Check absolute cursor
 position, alternate-screen state, bottom-right background and teardown.
-Exercise both settled steps and bursts. Verify suspension before forcing
-rapid primary-screen reflow through a short window: once tmux moves a line
-above the cursor, the application cannot distinguish it from shell output.
-Send the remaining sizes as one command list and vary the final width to
-exclude stale frames. Check individual resize notifications on a PTY. Query
+Exercise both settled steps and bursts. Start each tmux burst with a
+settled frame at the narrowest width in the sequence. The server may
+apply every resize before the application can clear the old frame. If
+reflow moves a line above the cursor, it is indistinguishable from shell
+output. Check wide-to-narrow reflow separately with settled steps. Send
+the burst as one command list and verify the final frame at a different
+width. Check individual resize notifications on a PTY. Query
 history separately for prior output and final results: a marker in scrollback
 cannot prove that the active display is correct.
 
