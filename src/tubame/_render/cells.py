@@ -35,7 +35,10 @@ def glyphs(s: str) -> Iterator[tuple[str, Literal[0, 1, 2]]]:
             yield ch if " " <= ch <= "~" else "?", 1
         return
     for start, end in pairwise(boundaries(s)):
-        yield cluster_glyph(s[start:end])
+        if end == start + 1 and " " <= s[start] <= "~":
+            yield s[start], 1
+        else:
+            yield cluster_glyph(s[start:end])
 
 
 def cluster_glyph(source: str) -> tuple[str, Literal[0, 1, 2]]:
@@ -67,11 +70,15 @@ def _aligned(spans: tuple[Span, ...]) -> Iterator[Span]:
     stops = boundaries(text)
     start = end = boundary = 0
     for span in spans:
+        previous = end
         end += len(span.text)
         while boundary < end:
             boundary = next(stops)
         if start < boundary:
-            yield replace(span, text=text[start:boundary])
+            if start == previous and boundary == end:
+                yield span
+            else:
+                yield replace(span, text=text[start:boundary])
             start = boundary
 
 

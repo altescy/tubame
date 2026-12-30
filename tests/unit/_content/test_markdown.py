@@ -46,6 +46,21 @@ def test_task_list_rule_and_fence_renderer() -> None:
     assert state.cells(Size(10, 4))[1][4].style.bold
 
 
+def test_repeated_fences_distinguish_languages_and_call_each_adapter() -> None:
+    source = "pass\n```py\npass\n```\n```\npass\n```\n```py\npass\n```"
+    app = App[int, int](initial=0, view=lambda _: Markdown(source), update=lambda n, _: Done(n))
+    frame = app.start().cells(Size(4, 4))
+    assert [bool(row[0].style.bold) for row in frame] == [False, True, False, True]
+    calls: list[tuple[str, str]] = []
+
+    def fence(body: str, language: str):
+        calls.append((body, language))
+        return Text(body)
+
+    Markdown(source, code_block=fence)
+    assert calls == [("pass", "py"), ("pass", ""), ("pass", "py")]
+
+
 def test_heading_closing_hashes_require_a_separator_and_only_trailing_space() -> None:
     gap = " " * 16000
     source = f"# a{gap}z\n# Title \t ###  \t\n# C###  \n# T  \n# T # z"

@@ -55,6 +55,16 @@ def test_cluster_uses_the_first_span_and_never_splits() -> None:
     assert wrap("👍🏽", Proposal(1)) == ("?",)
 
 
+def test_mixed_ascii_preserves_cluster_boundaries_and_span_ownership() -> None:
+    link = "https://example.org"
+    ink = Style(bold=True)
+    spans = (Span("日e"), Span("\u0301x", ink, link), Span("y\x1b", ink), Span("本"))
+    (row,) = wrap_spans(spans, Proposal())
+    assert [g.text for g in row] == ["日", "é", "x", "y", "?", "本"]
+    assert [g.link for g in row] == [None, None, link, None, None, None]
+    assert [g.width for g in row] == [2, 1, 1, 1, 1, 2]
+
+
 def test_emoji_presentation_uses_two_cells() -> None:
     assert list(glyphs("☀️")) == [("☀️", 2)]
     assert wrap("☀️x", Proposal(2)) == ("☀️", "x")

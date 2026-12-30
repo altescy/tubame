@@ -399,7 +399,9 @@ def _measure_inline(
 ) -> tuple[Size, geometry.Box]:
     limit = min(rows, mode.max_height or rows)
     proposal = Proposal(width, limit if isinstance(tree.root, geometry.Scroll) else None)
-    measured = geometry.solve(tree.root, proposal, reuse=reuse)
+    measured = geometry.document(tree.root, width, limit)
+    if measured is None:
+        measured = geometry.solve(tree.root, proposal, reuse=reuse)
     height = min(limit, max(1, measured.plan.size.height))
     return Size(width, height), measured
 
@@ -641,14 +643,41 @@ class App[S, M]:
         """Deliver literal text to the focused editor as one controlled update."""
         return self._route(state, Paste(text), size=size)
 
-    def _wheel(self, state: State[S, M], event: Mouse, size: Size, measure: _Measure, steps: int) -> Step[S, M]:
+    def _wheel_steps(
+        self, state: State[S, M], event: Mouse, size: Size, root: geometry.Box, steps: int, info: geometry.ClipInfo
+    ) -> Step[S, M]:
+        """Resolve every intermediate anchor, sharing work only within this burst."""
+        projections = Projections({})
+        measurements = Measurements({})
+        local = info.ordinal and can_batch_wheel(state, event)
+        for _ in range(steps - 1):
+            moved = self._wheel(state, event, size, root, 1)
+            if isinstance(moved, Done) or moved[1] != none() or moved[0] is state:
+                return moved
+            before, after = _session(state), _session(moved[0])
+            state = moved[0]
+            tree = _project(state, projections)
+            updated = None
+            # A changed sibling origin or a different hit requires full layout.
+            if (
+                local
+                and before.view is after.view
+                and before.positions == after.positions
+                and tuple(p for p in before.pans if p.key != info.key)
+                == tuple(p for p in after.pans if p.key != info.key)
+            ):
+                updated = geometry.repan(tree.root, root, info.key, measurements.measure)
+            root = updated if updated is not None else paint.layout(tree, size, reuse=measurements.measure)
+        return self._wheel(state, event, size, root, 1)
+
+    def _wheel(self, state: State[S, M], event: Mouse, size: Size, root: geometry.Box, steps: int) -> Step[S, M]:
         session = _session(state)
         routes = routes_of(session.view)
-        target, boxes = paint.wheel_hit(measure(), size, session.theme, event.x, event.y)
+        target, boxes = paint.wheel_hit(root, size, session.theme, event.x, event.y)
         if target is not None and routes.contains(target):
             _, reply = routes.dispatch(state.focus, event, state.cursor, hit=target, anchor=session.selection_anchor)
             if reply.message is not None:
-                return self._send(state, reply.message.value, state, measure, size)
+                return self._send(state, reply.message.value, state, lambda: root, size)
         delta = steps * (3 if event.button == MouseButton.WHEEL_DOWN else -3)
         for box in reversed(boxes):
             info = box.clip
@@ -660,15 +689,8 @@ class App[S, M]:
             top = -box.plan.slots[0].y + delta
             omitted = (info.before and top < 0) or (info.after and top >= box.children[0].plan.size.height)
             if steps > 1 and omitted and (info.ordinal or info.windowed):
-                current = state
-                for _ in range(steps):
-                    moved = self._wheel(current, event, size, measure, 1)
-                    if isinstance(moved, Done) or moved[1] != none() or moved[0] is current:
-                        return moved
-                    current = moved[0]
-                    measure = _measure(current, size)
-                return current, none()
-            result = _pan(state, measure(), box, delta)
+                return self._wheel_steps(state, event, size, root, steps, info)
+            result = _pan(state, root, box, delta)
             if result is not state:
                 return result, none()
         return state, none()
@@ -683,7 +705,7 @@ class App[S, M]:
         if event.release:
             return state, none()
         if event.button in (MouseButton.WHEEL_UP, MouseButton.WHEEL_DOWN):
-            return self._wheel(state, event, size, measure, steps)
+            return self._wheel(state, event, size, measure(), steps)
         target, insertion = _hit(state, size, event.x, event.y, measure)
         if target is None or (
             event.drag and (target != state.focus or insertion is None or not _session(state).dragging)

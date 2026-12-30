@@ -106,8 +106,12 @@ class _Canvas:
                 if not overlay and (cells[x].text != " " or (glyph.width == 2 and cells[x + 1].text != " ")):
                     raise ValueError("overlapping glyphs")
                 if overlay:
-                    for index in range(x, end):
-                        self.clear_wide(cells, index)
+                    # The new glyph takes ownership below. Only wide cells
+                    # can leave a second half outside the overwritten range.
+                    if cells[x].width != 1:
+                        self.clear_wide(cells, x)
+                    if glyph.width == 2 and cells[x + 1].width != 1:
+                        self.clear_wide(cells, x + 1)
                 if self.probe is not None and x <= self.probe < end:
                     self.target = target
                     self.panes = self.stack
@@ -181,13 +185,24 @@ class _Canvas:
         style = parent if inherited else parent.merge(box.style)
         if box.style.background is not None or (not layered and (not inherited or not box.children)):
             blank = _ascii(style.resolve(self.theme))[" "]
+            fill = [blank] * (clip.right - clip.left) if layered else None
             for row in range(clip.top, clip.bottom):
                 cells = self.row(row)
-                for col in range(clip.left, clip.right):
-                    if layered:
-                        self.clear_wide(cells, col)
-                    if layered or cells[col].text == " ":
-                        cells[col] = blank
+                if fill is not None:
+                    # Only the edges can split a wide glyph. The interior
+                    # is fully replaced, including any previous hit target.
+                    if cells[clip.left].width == 0:
+                        self.clear_wide(cells, clip.left)
+                    if cells[clip.right - 1].width == 2:
+                        self.clear_wide(cells, clip.right - 1)
+                    if self.probe is not None and clip.left <= self.probe < clip.right:
+                        self.target = self.cursor = None
+                        self.panes = self.stack
+                    cells[clip.left : clip.right] = fill
+                else:
+                    for col in range(clip.left, clip.right):
+                        if cells[col].text == " ":
+                            cells[col] = blank
         if box.outline:
             self.outline(box.outline, x, y, box.plan.size, clip, style)
         for row in range(clip.top - y, min(clip.bottom - y, len(box.lines))):

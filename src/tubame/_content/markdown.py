@@ -53,6 +53,8 @@ def _title(text: str) -> str:
 
 
 def _blocks(source: str, code_block: Callable[[str, str], View[Never]] | None) -> Iterator[View[Never]]:
+    # Share small built-in blocks only while parsing this document.
+    repeated: dict[tuple[str | None, str], View[Never]] = {}
     lines = iter(source.split("\n"))
     for line in lines:
         if fence := _FENCE.fullmatch(line):
@@ -66,35 +68,49 @@ def _blocks(source: str, code_block: Callable[[str, str], View[Never]] | None) -
                 code.append(content)
             body = "\n".join(code)
             lang = language[0] if language else ""
-            block = Code(body, language=lang) if code_block is None else code_block(body, lang)
-            if not block.is_passive:
-                raise ValueError("Markdown code_block must return passive content")
-            yield block
-        elif heading := _HEADING.fullmatch(line):
-            title = _title(heading[2])
-            level = len(heading[1])
-            ink = Style(
-                foreground=Palette.primary if level == 1 else Palette.secondary if level == 2 else None,
-                bold=True,
-                underline=True if level == 1 else None,
-            )
-            yield Text("", *_inline(title)).style(ink)
-        elif re.fullmatch(r" {0,3}(-{3,}|\*{3,}|_{3,})[ \t]*", line):
-            yield FlexibleText(
-                lambda width: (Span("─" * width, Style(foreground=Palette.muted, dim=True)),), natural_width=3
-            )
-        elif item := _LIST.fullmatch(line):
-            bullet = "•" if item[2] in ("-", "+", "*") else item[2]
-            content = item[3]
-            if task := re.fullmatch(r"\[([ xX])\]\s+(.*)", content):
-                bullet = "[ ]" if task[1] == " " else "[x]"
-                content = task[2]
-            accent = Palette.success if bullet == "[x]" else Palette.muted if bullet == "[ ]" else Palette.primary
-            yield Text(Span(item[1] + bullet + " ", Style(foreground=accent)), *_inline(content))
-        elif line.startswith(">"):
-            yield Text(Span("│ ", Style(foreground=Palette.secondary)), *_inline(line[1:].lstrip())).italic()
+            if code_block is not None:
+                block = code_block(body, lang)
+                if not block.is_passive:
+                    raise ValueError("Markdown code_block must return passive content")
+                yield block
+                continue
         else:
-            yield Text("", *_inline(line))
+            body, lang = line, None
+        key = (lang, body)
+        block = repeated.get(key)
+        if block is None:
+            block = _line(body) if lang is None else Code(body, language=lang)
+            if len(repeated) < 128 and len(body) + len(lang or "") <= 1024:
+                repeated[key] = block
+        yield block
+
+
+def _line(line: str) -> View[Never]:
+    if heading := _HEADING.fullmatch(line):
+        title = _title(heading[2])
+        level = len(heading[1])
+        ink = Style(
+            foreground=Palette.primary if level == 1 else Palette.secondary if level == 2 else None,
+            bold=True,
+            underline=True if level == 1 else None,
+        )
+        return Text("", *_inline(title)).style(ink)
+    elif re.fullmatch(r" {0,3}(-{3,}|\*{3,}|_{3,})[ \t]*", line):
+        return FlexibleText(
+            lambda width: (Span("─" * width, Style(foreground=Palette.muted, dim=True)),), natural_width=3
+        )
+    elif item := _LIST.fullmatch(line):
+        bullet = "•" if item[2] in ("-", "+", "*") else item[2]
+        content = item[3]
+        if task := re.fullmatch(r"\[([ xX])\]\s+(.*)", content):
+            bullet = "[ ]" if task[1] == " " else "[x]"
+            content = task[2]
+        accent = Palette.success if bullet == "[x]" else Palette.muted if bullet == "[ ]" else Palette.primary
+        return Text(Span(item[1] + bullet + " ", Style(foreground=accent)), *_inline(content))
+    elif line.startswith(">"):
+        return Text(Span("│ ", Style(foreground=Palette.secondary)), *_inline(line[1:].lstrip())).italic()
+    else:
+        return Text("", *_inline(line))
 
 
 def Markdown(

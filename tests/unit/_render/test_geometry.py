@@ -29,6 +29,20 @@ def test_lazy_slice_reuses_measurement_only_for_matching_width_in_one_solve() ->
     assert widths == [2, 4] * 2
 
 
+def test_lazy_root_releases_row_builder_without_waiting_for_cyclic_gc() -> None:
+    from weakref import ref
+
+    def rows(start: int, end: int) -> Group:
+        return Group(Stack("y"), tuple(Text((Span(str(i)),)) for i in range(start, end)))
+
+    builder = ref(rows)
+    pane = Scroll(Tree(Group(Stack("y"), ())), 3, 0, False, lazy=Lazy(100, rows))
+    box = solve(pane, Proposal(1, 3))
+    del pane, rows
+    assert builder() is None
+    assert box.plan.size == Size(1, 3)
+
+
 def test_cache_is_local_and_proposal_sensitive() -> None:
     calls: list[Proposal] = []
 

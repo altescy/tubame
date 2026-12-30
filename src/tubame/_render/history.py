@@ -1,4 +1,4 @@
-"""Immutable text measurements for physical-line scrolling through a finite log."""
+"""Text measurements for physical-line scrolling through logs and documents."""
 
 import re
 from collections.abc import Iterator
@@ -52,6 +52,70 @@ def _extent(shape: Shape, width: int | None) -> tuple[int, int]:
             rows += 1
         column += cells
     return max(widest, column), rows
+
+
+def text_extent(text: str, width: int, fragments: dict[str, bytes]) -> tuple[int, int]:
+    """Measure a passive text block without allocating glyphs for hidden lines."""
+    if "\n" not in text:
+        return _extent(_shape(text, fragments), width)
+    widest = height = 0
+    for line in text.split("\n"):
+        w, h = _extent(_shape(line, fragments), width)
+        widest = max(widest, w)
+        height += h
+    return widest, height
+
+
+def _logical_window(text: str, width: int, top: int, height: int, fragments: dict[str, bytes]) -> tuple[int, int, int]:
+    # The top may fall inside a wrapped line. Never split that line's
+    # spans until grapheme segmentation has seen the complete line.
+    start = 0
+    while top:
+        end = text.find("\n", start)
+        if end == -1:
+            break
+        _, rows = _extent(_shape(text[start:end], fragments), width)
+        if rows > top:
+            break
+        top -= rows
+        start = end + 1
+
+    # Even an empty logical line occupies one physical row.
+    stop = start - 1
+    for _ in range(height):
+        stop = text.find("\n", stop + 1)
+        if stop == -1:
+            stop = len(text)
+            break
+    return start, stop, top
+
+
+def text_window(
+    spans: tuple[Span, ...], text: str, width: int, top: int, height: int, fragments: dict[str, bytes]
+) -> tuple[int, tuple[Span, ...]]:
+    """Keep whole logical lines at both edges; return the physical rows to skip."""
+    if "\n" not in text:
+        # Sanitized ASCII still consumes exactly one cell per character.
+        if not text.isascii() or (not top and len(text) <= width * height):
+            return top, spans
+        start = top * width
+        stop = start + height * width
+        top = 0
+    else:
+        start, stop, top = _logical_window(text, width, top, height, fragments)
+    runs: list[Span] = []
+    pos = 0
+    for span in spans:
+        if pos >= stop:
+            break
+        next_pos = pos + len(span.text)
+        if next_pos > start:
+            if start <= pos and next_pos <= stop:
+                runs.append(span)
+            else:
+                runs.append(Span(span.text[max(0, start - pos) : stop - pos], span.style, span.link))
+        pos = next_pos
+    return top, tuple(runs)
 
 
 @dataclass(frozen=True, slots=True)

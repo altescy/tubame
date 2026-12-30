@@ -67,6 +67,15 @@ def test_ascii_cells_preserve_links_style_and_theme() -> None:
         assert (row[4].width, row[5].width) == (2, 0)
 
 
+def test_layered_background_clears_both_split_wide_edges() -> None:
+    slots = (Slot(0, 0, Proposal()), Slot(1, 0, Proposal()))
+    cover = Text("    ").background(Color.red)
+    view = Group(lambda p, c: Plan(Size(6, 1), slots, layered=True), Text("日ab本"), cover)
+    (row,) = snapshot(project(view, None), Size(6, 1), Theme())
+    assert all(cell.text == " " and cell.width == 1 for cell in row)
+    assert [cell.style.background for cell in row] == [Color.default] + [Color.red] * 4 + [Color.default]
+
+
 def test_overlap_on_second_cell_of_a_wide_glyph() -> None:
     slots = (Slot(1, 0, Proposal()), Slot(0, 0, Proposal()))
     view = Group(lambda p, c: Plan(Size(2, 1), slots), Text("x"), Text("界"))

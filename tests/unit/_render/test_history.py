@@ -4,7 +4,7 @@ import pytest
 
 from tubame import Proposal, RichText, Size, Span, Style
 from tubame._render.cells import columns, wrap
-from tubame._render.history import Entry, History
+from tubame._render.history import Entry, History, text_extent, text_window
 
 
 @pytest.mark.parametrize("width", [None, 0, 1, 2, 3, 4, 7, 12, 80])
@@ -51,6 +51,32 @@ def test_extents_and_intersections(width: int | None) -> None:
                 (start, entry) for start, end, entry in offsets if height and start < top + height and end > top
             ]
             assert actual == expected
+
+
+@pytest.mark.parametrize("width", [1, 2, 5, 16])
+def test_text_window_preserves_spans_across_partial_wrapped_lines(width: int) -> None:
+    spans = (
+        Span("a\nabcd日本e", Style(italic=True)),
+        Span("\u0301f\nx\n\n👩‍💻12345\n", link="https://example.org"),
+        Span("last\n", Style(bold=True)),
+    )
+    text = "".join(s.text for s in spans)
+    fragments: dict[str, bytes] = {}
+    lines = wrap(spans, Proposal(width))
+    assert text_extent(text, width, fragments) == (max(map(columns, lines)), len(lines))
+    for top in range(len(lines)):
+        for height in (1, 2, 4, len(lines)):
+            skip, runs = text_window(spans, text, width, top, height, fragments)
+            assert wrap(runs, Proposal(width, skip + height))[skip:] == lines[top : top + height]
+
+
+def test_ascii_window_slices_inside_linked_spans_at_wrapped_offsets() -> None:
+    spans = (Span("abc"), Span("x\t12345678", link="https://example.org"), Span("end"))
+    text = "".join(s.text for s in spans)
+    skip, runs = text_window(spans, text, 4, 1, 2, {})
+    assert skip == 0
+    assert sum(len(s.text) for s in runs) == 8
+    assert wrap(runs, Proposal(4)) == wrap(spans, Proposal(4))[1:3]
 
 
 def test_repeated_shapes_share_geometry_without_merging_content() -> None:

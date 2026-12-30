@@ -422,6 +422,58 @@ def test_live_scroll_cost_depends_on_window(count: int) -> None:
     _, frame = renderer.render(step[0], mode, 80, 20)
     assert "".join(c.text for c in frame[0]).strip() == "36"
 
+    # Crossing the leading edge needs intermediate layouts. Their overlapping
+    # windows should build each row once, including the three rows above it.
+    calls.clear()
+    back = renderer.pointer(app, step[0], Mouse(1, 1, MouseButton.WHEEL_UP), size, 6)
+    assert not isinstance(back, Done)
+    assert len(calls) == len(set(calls)) <= 35
+    calls.clear()
+    _, frame = renderer.render(back[0], mode, 80, 20)
+    assert "".join(c.text for c in frame[0]).strip() == "18"
+
+
+def test_reverse_wheel_refits_only_the_passive_pane_and_preserves_reflow() -> None:
+    from tubame import Mouse, MouseButton, none
+
+    probes: list[Proposal] = []
+
+    def layout(p: Proposal, children: tuple[Child, ...]) -> Plan:
+        probes.append(p)
+        assert p.width is not None
+        offer = Proposal(p.width - 3, 9)
+        size = children[1].measure(offer)
+        return Plan(Size(p.width, size.height), (Slot(0, 0, Proposal(3, 9)), Slot(3, 0, offer)))
+
+    files = PressableRows(range(100), key=str, content=lambda i, _: Text(f"{i:03}"), on_press=int)
+    lines = LazyVStack(200, content=lambda i: Text(f"{i:03} " + "日" * (i % 6)).expand())
+    body = Group(layout, ScrollView(files, height=9), ScrollView(lines, height=9))
+    app = App[int, int](initial=0, view=lambda _: body, update=lambda n, _: (n, none()))
+    renderer = Renderer()
+    state = app.start()
+    mode = FullScreen(mouse=True)
+    down = Mouse(5, 1, MouseButton.WHEEL_DOWN)
+    for _ in range(6):
+        size, _ = renderer.render(state, mode, 12, 9)
+        step = renderer.pointer(app, state, down, size, 2)
+        assert not isinstance(step, Done)
+        state = step[0]
+
+    size, _ = renderer.render(state, mode, 12, 9)
+    probes.clear()
+    up = Mouse(5, 1, MouseButton.WHEEL_UP)
+    back = renderer.pointer(app, state, up, size, 6)
+    assert not isinstance(back, Done)
+    assert not probes
+    for _ in range(6):
+        single = app.mouse(state, up, size=size)
+        assert not isinstance(single, Done)
+        state = single[0]
+    for width in (12, 8, 18):
+        size, frame = renderer.render(back[0], mode, width, 9)
+        assert frame == state.cells(size, fill=True)
+        assert back[0].hit_test(size, 1, 1) == state.hit_test(size, 1, 1) == ("1",)
+
 
 def test_keyboard_scroll_measures_changed_model() -> None:
     from tubame import request_scroll

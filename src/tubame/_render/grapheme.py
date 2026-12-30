@@ -38,7 +38,18 @@ def boundaries(text: str) -> Iterator[int]:
     regional = indic = 0
     picture = joined = False
     for i, ch in enumerate(text):
-        prop, pict, incb = _properties(ord(ch))
+        if " " <= ch <= "~":
+            prop, pict, incb = "", False, ""
+        else:
+            prop, pict, incb = _properties(ord(ch))
+        # Only GB9b can join an ordinary character to its predecessor.
+        if not (prop or pict or incb):
+            if prev != "Prepend":
+                yield i
+            prev = ""
+            regional = indic = 0
+            picture = joined = False
+            continue
         if not i:
             split = True
         elif prev == "CR" and prop == "LF":

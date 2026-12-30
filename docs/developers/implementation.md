@@ -244,7 +244,7 @@ require the same contract. The table lists implementation owners; the
 | `_widgets/` | Controlled and presentational components built from public views | Geometry internals, terminal commands |
 | `_events.py` | Private message envelopes and driver notifications | Byte decoding and application messages |
 | `_render/caret.py` | Editor offsets, wrapped motion and pointer columns | Dispatch, model updates and terminal I/O |
-| `_render/history.py` | Log entry widths, physical extents and visible ranges | User input, styled glyph storage |
+| `_render/history.py` | Log and document widths, physical extents and visible ranges | User input, styled glyph storage |
 | `_render/cells.py` | Normalization, glyph width, wrapping and span boundaries | Theme and capability lookup |
 | `_render/grapheme.py` | Unicode 16 boundary properties and segmentation | Terminal width and styling |
 | `_render/geometry.py` | Element and box trees, per-pass measurement cache, nested viewports, row coverage and placement validation | Input dispatch and terminal writes |
@@ -590,10 +590,18 @@ An exactly full row stays open until a new base character or a line break
 arrives, allowing a combining mark in the next span to modify its last
 entry. That modification replaces the glyph in the row.
 
-Unicode input still goes through NFC and the same width and control policy.
+Mixed text uses the Unicode boundary rules before treating a single printable
+ASCII character as one cell. Characters without grapheme, pictographic or
+Indic properties can only join a preceding Prepend character. Preserve spans
+whose ends already align with clusters. Other clusters still go through NFC
+and the same width and control policy.
 A local dictionary reuses plain non-ASCII glyphs until it contains 128
 distinct entries, then wrapping constructs them directly. Styles and links
 outside the plain path stay on individual glyphs.
+
+A layered background replaces a contiguous row slice. Erase wide glyphs
+split at either edge and clear any hit target under the fill. A glyph
+overlay only needs to erase wide cells before assigning its new target.
 
 Canvases share unlinked single-character ASCII cells by resolved
 style. Style lookup is reused within a line while the local style
@@ -625,6 +633,17 @@ stay independent.
   for the next iteration. Nested panes need individual boundary checks.
   For virtual windows, resolve intermediate origins when a burst crosses
   the measured slice. The row used as an anchor affects later reflow.
+  Share bounded row projections and measurements across these intermediate
+  layouts. Discard both at the end of the burst and repeat hit testing at
+  every step. For a flat passive lazy pane with a partial slice, the slice
+  proves the offered width and the pane reserves its height. Moving its
+  origin cannot change the size returned to any parent probe. Solve just
+  that pane and replace the boxes along its path while all other origins
+  and focus positions remain stable. Fall back to full layout for keyed
+  windows, uncertain geometry or a changed sibling. The final draw still
+  runs the ordinary renderer. The recursive layout helpers compare the root
+  by its identity key so their cycles cannot retain the projected tree and
+  its row builders after the measurement tables are cleared.
   Skip unchanged pointer frames with no command. Share immutable unlinked
   ASCII cells across frames for up to 64 resolved styles.
 - Index by scoped target path or passive row ordinal and exact finite-width proposal.
@@ -699,6 +718,21 @@ Keep formatting in `_content/` and immutable runs in `style/`. The
 architecture check limits content imports to public view and style names.
 Parsers produce spans or compose passive views. Wrapping, clipping and
 theme resolution run once through the ordinary render pipeline.
+
+At the root or directly inside a scroll viewport, measure a passive text
+block or gapless, top-leading vertical stack of text and single-row rules
+at its natural height. Use the log width policy to count physical rows,
+including empty lines and gaps before wide characters. Keep the full width
+and height for padding, positioning and scrolling. Only intersecting blocks
+produce glyphs. Start a partially visible line at its logical beginning so
+combining marks, styles, links and soft wraps agree with a complete draw.
+Use ordinary layout for editors, targets, custom layouts and intrinsic widths.
+
+Formatting and highlighting remain eager, including multiline tokens and
+custom adapters. While parsing one Markdown document, reuse up to 128 small
+built-in blocks by content and fence language. Custom fence callbacks still
+run for every occurrence. Neither the block table nor the width fragments
+survive the operation.
 
 - [Rich Markdown](https://github.com/Textualize/rich/blob/main/rich/markdown.py)
   uses markdown-it-py, and [Rich Syntax](https://github.com/Textualize/rich/blob/main/rich/syntax.py)

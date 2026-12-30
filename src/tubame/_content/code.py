@@ -17,6 +17,10 @@ _KEYWORD = Style(foreground=Palette.primary, bold=True)
 _STRING = Style(foreground=Palette.success)
 _NUMBER = Style(foreground=Palette.secondary)
 _COMMENT = Style(dim=True, italic=True)
+_GUTTER = Style(foreground=Palette.muted, dim=True)
+_MARKED_GUTTER = Style(foreground=Palette.primary, dim=False)
+_MARK = Style(background=Palette.surface, bold=True)
+_BREAK = Span("\n")
 _JSON = re.compile(r'"(?:[^"\\]|\\.)*"|-?\d+(?:\.\d+)?(?:[eE][+-]?\d+)?|true|false|null')
 
 
@@ -91,21 +95,22 @@ def Code(
 
     def add(text: str, style: Style, link: str | None = None) -> None:
         if number in marked:
-            style = style.merge(Style(background=Palette.surface, bold=True))
+            style = style.merge(_MARK)
         result.append(Span(text, style, link))
 
     def gutter() -> None:
         if line_numbers:
-            add(
-                f"{number:>{digits}} │ ",
-                Style(foreground=Palette.primary if number in marked else Palette.muted, dim=number not in marked),
-            )
+            add(f"{number:>{digits}} │ ", _MARKED_GUTTER if number in marked else _GUTTER)
 
     gutter()
     for span in spans:
+        if "\n" not in span.text and number not in marked:
+            if span.text:
+                result.append(span)
+            continue
         for index, part in enumerate(span.text.split("\n")):
             if index:
-                result.append(Span("\n"))
+                result.append(_BREAK)
                 number += 1
                 gutter()
             if part:
