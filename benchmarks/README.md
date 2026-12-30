@@ -51,6 +51,16 @@ the file list, so its three scenarios are omitted.
 | `resize` | Alternate two viewport sizes four times with a full redraw. |
 | `workflow` | Scroll down and back, advance, search, accept, resize and open and close help. |
 | `stream` | A separate progress application receives 30 async deliveries. |
+| `panes-key`, `panes-wheel` | Rebuild two interactive panes after one key or one wheel step over the preview. |
+| `panes-small` | Run the same key operation with eight rows per pane. |
+
+The pane fixture uses `--items` targets per pane, 40 priority bindings
+and an independent wheel binding on each pane. A key advances the preview
+by one line and a wheel step by three. Both scroll views declare a height
+of 512 with focus following disabled. The layout probes two rows before
+assigning the terminal height. Tests count row builders separately from
+timing, checking that overlapping probes build each visible row once.
+This fixture has no dependency on an external client or Git repository.
 
 One warm-up precedes independent sessions. The end-of-input sentinel
 releases its exception traceback after each replay. Older harnesses could
@@ -98,6 +108,7 @@ without speed thresholds.
 uv run --frozen python -m benchmarks soak --steps 2000 --output .benchmarks/soak.json
 uv run --frozen python -m benchmarks terminal pty --samples 5
 uv run --frozen python -m benchmarks terminal tmux --samples 5
+uv run --frozen python -m benchmarks terminal cadence --samples 40 --output .benchmarks/cadence.json
 ```
 
 `soak` walks one live lazy stack (default one million items), reversing
@@ -106,7 +117,16 @@ live traced bytes after collection and peak bytes. Tracing starts after
 the first draw. Look for sustained growth after warm-up. Counters and
 checkpoint records themselves use memory. Run without tracing for latency.
 
-The terminal probes start a separate million-row app at 120×40. After a
+`terminal cadence` runs the two-pane fixture at 120×40 with 1,000 rows per
+pane in one private PTY. It rotates four cases: `key-next`, `key-idle`,
+`wheel-next` and `wheel-idle`. After one warm-up per case, `--samples` is
+the count per case. Send the next event immediately after the previous
+frame or after 40 ms of idle time. Check the expected preview marker and
+frame terminator before continuing. Schema 5 stores first-byte and complete
+frame times from input write, byte and frame counts, and completion
+distributions. The idle delay is outside the timed interval.
+
+`terminal pty` and `terminal tmux` start a million-row app at 120×40. After a
 ready frame they send 30 SGR wheel steps. The last visible row must reach
 the expected marker. Schema 3 records observed completion times. PTY also
 records first-byte latency, output bytes and frame terminators. tmux includes
@@ -118,7 +138,9 @@ a private PTY available; the tmux variant needs the executable.
 
 The [performance workflow](../.github/workflows/performance.yml) runs a
 candidate and a compatible PR base with the candidate harness on the same
-Linux runner. A base predating Review gets a candidate-only report. The
+Linux runner. It compares replay traces and `build.bindings` with 1,000
+items and saves 40 candidate PTY samples per cadence case in `cadence.json`.
+A base predating Review gets a candidate-only report. The
 weekly and manual jobs also collect 100 traces per case at 80×24, 120×40,
 160×50 and 240×80, plus memory checkpoints and terminal probes. Download
 the per-interpreter artifacts from Actions (up to 90 days). Keep the commit
@@ -147,6 +169,7 @@ uv run --frozen python -m benchmarks run diff.equal diff.sparse diff.dense --wid
 | `diff.*` | Compare two prepared frames and encode UTF-8 output. Sparse changes one cell; dense changes one cell per row. |
 | `inline.cycle` | Write a grow/shrink/regrow sequence to a memory sink and leave the screen. |
 | `build.list`, `build.log` | Construct a view for `items` existing records, including the log width index. |
+| `build.bindings` | Construct the two interactive panes and chain 40 key bindings without drawing. |
 | `render.list`, `render.table`, `render.tree`, `render.log` | Snapshot a prepared collection of `items` records with focus or scroll at the end. |
 | `input.hit`, `input.tab` | Hit-test the list or route one Tab starting at the last item. |
 | `input.decode` | Decode `items` groups of three events from a single byte buffer. |

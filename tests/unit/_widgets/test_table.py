@@ -2,8 +2,9 @@ from typing import Never
 
 import pytest
 
-from tubame import Column, Table, Text, View
+from tubame import Column, Size, Table, Text, View
 from tubame._events import Emit
+from tubame._render.paint import layout
 from tubame._view.core import project, view_key
 
 
@@ -23,8 +24,10 @@ def test_cells_follow_projection_and_retain_their_own_items() -> None:
 
     view = Table("t", iter(range(1000)), key=str, columns=iter((Column[int]("ID", cell),)), on_select=int, height=3)
     assert not calls
-    project(view, ("t", "999"))
+    tree = project(view, ("t", "999"))
+    assert not calls
+    layout(tree, Size(24, 4))
     assert calls == [997, 998, 999]
     calls.clear()
-    project(view, ("t", "1"))
+    layout(project(view, ("t", "1")), Size(24, 4))
     assert calls == [0, 1, 2]

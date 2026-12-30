@@ -95,6 +95,8 @@ class Lazy:
     count: int
     rows: Callable[[int, int], Group]
     index: int = 0
+    keyed: bool = False
+    selected: int | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -108,8 +110,15 @@ class Window:
 
 
 @dataclass(frozen=True, slots=True)
+class DeferredRows:
+    """Project a keyed window once the enclosing layout assigns its height."""
+
+    project: Callable[[int], "Scroll"]
+
+
+@dataclass(frozen=True, slots=True)
 class Scroll:
-    child: "Tree | History"
+    child: "Tree | History | DeferredRows"
     height: int
     offset: int | None
     follow: bool
@@ -336,12 +345,23 @@ def solve(root: Element, proposal: Proposal, *, reuse: Reuse | None = None, fit_
     widths: dict[int, int] = {}
 
     @cache
+    def projected(key: int, height: int) -> int:
+        node = nodes[key]
+        assert isinstance(node, Scroll) and isinstance(node.child, DeferredRows)
+        # Even a zero-height probe can contribute width to its parent.
+        actual = replace(node.child.project(max(1, height)), style=node.style)
+        nodes[id(actual)] = actual
+        return id(actual)
+
+    @cache
     def intrinsic(key: int, height: int | None) -> Size:
         """Measure an ideal width without building boxes for discarded slots."""
         node = nodes[key]
         if isinstance(node, Scroll):
             # Every scroll reserves its own height and offers the content
             # unbounded height. Neither the outer height nor offset changes width.
+            if isinstance(node.child, DeferredRows):
+                return intrinsic(projected(key, cap(node.height, height)), height)
             if isinstance(node.child, History):
                 return Size(node.child.natural.width, cap(node.height, height))
             if node.lazy is not None:
@@ -373,7 +393,14 @@ def solve(root: Element, proposal: Proposal, *, reuse: Reuse | None = None, fit_
         assert isinstance(node, Scroll) and node.window is not None
         return node.window.full()
 
-    def lazy_scroll(node: Scroll, p: Proposal, lazy: Lazy) -> Box:
+    @cache
+    def lazy_group(key: int, start: int, end: int) -> Group:
+        # The group identity lets visit reuse its box under an equal width.
+        node = nodes[key]
+        assert isinstance(node, Scroll) and node.lazy is not None
+        return node.lazy.rows(start, end)
+
+    def lazy_scroll(key: int, node: Scroll, p: Proposal, lazy: Lazy) -> Box:
         """Measure enough passive rows to prove both edges and the final width."""
         height = cap(node.height, p.height)
         index = min(lazy.index, max(0, lazy.count - 1))
@@ -383,14 +410,16 @@ def solve(root: Element, proposal: Proposal, *, reuse: Reuse | None = None, fit_
             stop = lazy.count
         else:
             first = max(0, index + min(0, distance))
-            stop = min(lazy.count, index + max(0, distance) + height)
+            stop = min(lazy.count, index + max(0, distance) + max(height, 1))
             if stop == lazy.count:
                 first = min(first, max(0, stop - height))
-        if p.width is None:
+        # A surrounding viewport may need the absolute position of an
+        # off-screen target even when this pane does not reveal focus.
+        if p.width is None or (node is not root and lazy.selected is not None and not first <= lazy.selected < stop):
             first, stop = 0, lazy.count
 
         def measure(start: int, end: int) -> tuple[Box, int]:
-            body = visit(lazy.rows(start, end), Proposal(p.width))
+            body = visit(lazy_group(key, start, end), Proposal(p.width))
             if node.offset is None:
                 return body, body.plan.size.height
             origin = body.plan.slots[index - start].y if start <= index < end else 0
@@ -407,7 +436,11 @@ def solve(root: Element, proposal: Proposal, *, reuse: Reuse | None = None, fit_
             first, stop = 0, lazy.count
             child, top = measure(first, stop)
         clipped = viewport(replace(child, first_child=first), height, None, top, reserve=True)
-        info = ClipInfo(node.pane, None, first > 0, stop < lazy.count, ordinal=True) if node.pane is not None else None
+        info = (
+            ClipInfo(node.pane, None, first > 0, stop < lazy.count, ordinal=not lazy.keyed)
+            if node.pane is not None
+            else None
+        )
         return replace(clipped, style=node.style, clip=info)
 
     def log_scroll(node: Scroll, p: Proposal, history: History) -> Box:
@@ -428,10 +461,12 @@ def solve(root: Element, proposal: Proposal, *, reuse: Reuse | None = None, fit_
         return replace(clipped, style=node.style, clip=info)
 
     def scroll(key: int, node: Scroll, p: Proposal) -> Box:
+        if isinstance(node.child, DeferredRows):
+            return build(projected(key, cap(node.height, p.height)), p)
         if isinstance(node.child, History):
             return log_scroll(node, p, node.child)
         if node.lazy is not None:
-            return lazy_scroll(node, p, node.lazy)
+            return lazy_scroll(key, node, p, node.lazy)
         height = cap(node.height, p.height)
         offer = Proposal(p.width)
         tree = node.child
@@ -585,6 +620,8 @@ def solve(root: Element, proposal: Proposal, *, reuse: Reuse | None = None, fit_
         return box
     finally:
         intrinsic.cache_clear()
+        lazy_group.cache_clear()
+        projected.cache_clear()
         complete.cache_clear()
         build.cache_clear()
         widths.clear()

@@ -245,6 +245,19 @@ def test_root_refits_and_manual_navigation_does_not_change_focus() -> None:
     assert ongoing(app.send(state, 1, size=size)).lines(size)[1].strip() == "5"
 
 
+def test_zero_height_still_probes_width_without_building_all_rows() -> None:
+    built: list[int] = []
+
+    def row(i: int) -> View[Never]:
+        built.append(i)
+        return Text(str(i)).expand()
+
+    body = ScrollView(LazyVStack(1000, content=row), height=512)
+    app = App[int, int](initial=0, view=lambda _: body, update=lambda m, _: Done(m))
+    assert app.start().lines(Size(20, 0)) == ()
+    assert built == [0]
+
+
 def test_keyed_and_lazy_wheels_match_wrapped_document() -> None:
     items = tuple(f"{i:03} " + "日" * (i % 6) for i in range(58))
     size = Size(8, 5)
@@ -254,7 +267,12 @@ def test_keyed_and_lazy_wheels_match_wrapped_document() -> None:
 
     left = ScrollView(LazyVStack(len(items), content=row), height=5)
     right = ScrollView(PressableRows(range(len(items)), key=str, content=lambda i, _: row(i), on_press=int), height=5)
-    views: tuple[View[int], ...] = (left, right)
+    independent = ScrollView(
+        PressableRows(range(len(items)), key=str, content=lambda i, _: row(i), on_press=int),
+        height=512,
+        follow_focus=False,
+    )
+    views: tuple[View[int], ...] = (left, right, independent)
     document = App[int, int](
         initial=0, view=lambda _: VStack(*(row(i) for i in range(len(items)))), update=lambda m, _: Done(m)
     )

@@ -85,7 +85,7 @@ class View(Generic[M_co]):  # noqa: UP046 - covariance permits heterogeneous vie
             def rows(ctx: Context, start: int, stop: int | None) -> geo.Tree:
                 return project.project(inactive(ctx), start, stop)
 
-            return View(routes, RowProjection(rows, project.count)).style(style)
+            return View(routes, replace(project, project=rows)).style(style)
         return View(routes, lambda ctx: project(inactive(ctx))).style(style)
 
     def _has_focus(self, ctx: Context) -> bool:
@@ -109,7 +109,7 @@ class View(Generic[M_co]):  # noqa: UP046 - covariance permits heterogeneous vie
             def styled(ctx: Context, start: int, stop: int | None) -> geo.Tree:
                 return apply(ctx, project.project(ctx, start, stop))
 
-            return View(self._routes, RowProjection(styled, project.count))
+            return View(self._routes, replace(project, project=styled))
         return View(self._routes, lambda ctx: apply(ctx, project(ctx)))
 
     def foreground(self, color: Paint) -> "View[M_co]":
@@ -277,7 +277,7 @@ def scoped_view[M](view: View[M], name: str, *, group: bool, modal: bool) -> Vie
         def scoped(ctx: Context, start: int, stop: int | None) -> geo.Tree:
             return rows.project(replace(ctx, prefix=(*ctx.prefix, name), slot=()), start, stop)
 
-        return View(routes, RowProjection(scoped, rows.count))
+        return View(routes, replace(rows, project=scoped))
 
     def project(ctx: Context) -> geo.Tree:
         return rows(replace(ctx, prefix=(*ctx.prefix, name), slot=()))
@@ -356,33 +356,73 @@ def ScrollView[M](content: View[M], *, height: int, offset: int | None = 0, foll
                         local = replace(local, anchor=path, cursor=cursor)
                         inactive = True
                         break
-        if isinstance(rows, RowProjection) and not routes.entries and not routes.modals:
-            project_rows = rows.project
 
-            def create(start: int, stop: int) -> geo.Group:
-                group = project_rows(local, start, stop).root
-                assert isinstance(group, geo.Group)
-                return group
-
-            lazy = geo.Lazy(rows.count, create, manual.index if manual else 0)
-            return geo.Tree(
-                geo.Scroll(
-                    geo.Tree(create(0, 0)),
-                    height,
-                    manual.offset if manual else offset,
-                    False,
-                    pane=None if ctx.disabled else key,
-                    lazy=lazy,
-                )
+        def place(tree: geo.Tree) -> geo.Scroll:
+            assert isinstance(tree.root, geo.Scroll)
+            node = replace(
+                tree.root,
+                height=height,
+                depth=ctx.depth if automatic else None,
+                position=previous,
+                pane=None if ctx.disabled else key,
             )
+            if manual is not None:
+                return replace(node, follow=False, offset=manual.offset, manual=True)
+            return node
+
+        if isinstance(rows, RowProjection) and not routes.modals:
+            # Headless and inline draws have no preceding session generation.
+            # Keep overlapping probes local to this projection in those modes.
+            if local.projections is None:
+                local = replace(local, projections=Projections({}))
+            # Only a direct target has a known selection path before its row
+            # is built. A composite row can contain a nested focus target.
+            target = local.reveal
+            index = None
+            if (
+                rows.direct
+                and not inactive
+                and manual is None
+                and target is not None
+                and target[: len(ctx.prefix)] == ctx.prefix
+            ):
+                index = lookup(target[len(ctx.prefix) :])
+            selected = None if index is None else (0, index)
+            if rows.direct and automatic:
+
+                def materialize(limit: int) -> geo.Scroll:
+                    assert isinstance(rows, RowProjection)
+                    candidate = rows.window(limit, lookup)(local) if rows.count > limit else full(local)
+                    return place(candidate)
+
+                return geo.Tree(geo.Scroll(geo.DeferredRows(materialize), height, 0, True), selected)
+
+            independent = not follow_focus and offset == 0 and (manual is None or manual.offset is not None)
+            if not routes.entries or (rows.direct and independent):
+                project_rows = rows.project
+
+                def create(start: int, stop: int) -> geo.Group:
+                    group = project_rows(local, start, stop).root
+                    assert isinstance(group, geo.Group)
+                    return group
+
+                lazy = geo.Lazy(
+                    rows.count, create, manual.index if manual else 0, keyed=bool(routes.entries), selected=index
+                )
+                return geo.Tree(
+                    geo.Scroll(
+                        geo.Tree(create(0, 0)),
+                        height,
+                        manual.offset if manual else offset,
+                        False,
+                        pane=None if ctx.disabled else key,
+                        lazy=lazy,
+                    ),
+                    selected,
+                )
+
         tree = render(local)
-        assert isinstance(tree.root, geo.Scroll)
-        node = replace(
-            tree.root, depth=ctx.depth if automatic else None, position=previous, pane=None if ctx.disabled else key
-        )
-        if manual is not None:
-            return geo.Tree(replace(node, follow=False, offset=manual.offset, manual=True))
-        return geo.Tree(node, None if inactive else tree.selected)
+        return geo.Tree(place(tree), None if inactive or manual is not None else tree.selected)
 
     return View(routes, project)
 
@@ -419,6 +459,7 @@ class RowProjection:
 
     project: Callable[[Context, int, int | None], geo.Tree]
     count: int
+    direct: bool = False
 
     def __call__(self, ctx: Context) -> geo.Tree:
         return self.project(ctx, 0, None)
@@ -508,8 +549,8 @@ def LazyVStack(count: int, *, content: Callable[[int], View[Never]]) -> View[Nev
             root = projector_of(row)(ctx).root
             if isinstance(root, geo.Group):
                 root = replace(root, ordinal=index)
-                if cache is not None:
-                    cache.record((token, ctx.prefix, index, False, ctx.monochrome), root)
+            if cache is not None:
+                cache.record((token, ctx.prefix, index, False, ctx.monochrome), root)
             children.append(root)
         return geo.Tree(geo.Group(layout, tuple(children)))
 

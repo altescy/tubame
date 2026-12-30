@@ -5,12 +5,14 @@ from pathlib import Path
 
 import pytest
 
+from benchmarks import panes
 from benchmarks.cases import Config
 from benchmarks.latency import distribution, severity
 from benchmarks.replay import prepare_traces
 from benchmarks.soak import soak
 from benchmarks.terminal import pty_probe, tmux_probe
 from tests.support.tmux import requires_tmux
+from tubame import Size
 
 from .test_benchmarks import invoke
 
@@ -34,6 +36,9 @@ def test_real_driver_trace_contracts() -> None:
         assert result.output_bytes > 0
         return "".join(c.text for c in result.final[y])
 
+    assert "BBBBBB 000001" in line("panes-key", 0, 1, 1)
+    assert "DDDDDD 000003" in line("panes-wheel", 0, 1, 1)
+    assert "line 000008" in line("panes-small", 7, 1, 1)
     assert "record 00003" in line("wheel", 4, 1, 1)
     assert "module000003" in line("files", 4, 1, 1)
     assert "module000022" in line("click", 2, 7, 2)
@@ -63,6 +68,37 @@ def test_compare_replays(tmp_path: Path) -> None:
 def test_long_walk_reverses_at_both_edges() -> None:
     report = soak(Config(50, 10, 16), 12)
     assert report["schema"] == 4
+
+
+@pytest.mark.parametrize(("items", "height"), [(8, 24), (1000, 16), (1000, 45)])
+def test_pane_probes_build_each_visible_row_once(items: int, height: int, monkeypatch: pytest.MonkeyPatch) -> None:
+    calls: list[tuple[str, int]] = []
+    original = panes.label
+
+    def record(name: str, index: int, offset: int) -> str:
+        calls.append((name, index))
+        return original(name, index, offset)
+
+    monkeypatch.setattr(panes, "label", record)
+    state = panes.application(items).start()
+    assert not calls
+    lines = state.lines(Size(100, height))
+    visible = min(items, height)
+    assert sorted(calls) == [(name, i) for name in ("files", "preview") for i in range(visible)]
+    assert f"file {visible - 1:06}" in lines[visible - 1]
+
+
+@pytest.mark.terminal
+def test_cadence_report(tmp_path: Path) -> None:
+    path = tmp_path / "cadence.json"
+    invoke("terminal", "cadence", "--samples", "2", "--output", str(path))
+    data = json.loads(path.read_text())
+    assert data["schema"] == 5 and data["idle_ms"] == 40
+    assert set(data["timings"]) == {"key-next", "key-idle", "wheel-next", "wheel-idle"}
+    for name, rows in data["timings"].items():
+        assert len(rows) == 2
+        assert all(0 < row["first_byte_ns"] <= row["complete_ns"] and row["frames"] == 1 for row in rows)
+        assert data["summary"][name] == distribution([row["complete_ns"] for row in rows])
 
 
 @pytest.mark.terminal

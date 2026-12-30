@@ -1,4 +1,4 @@
-"""End-to-end wheel burst probes in a private PTY or isolated tmux server."""
+"""End-to-end interaction probes in a private PTY or isolated tmux server."""
 
 import os
 import select
@@ -7,10 +7,13 @@ import subprocess
 import sys
 import termios
 import time
-from contextlib import ExitStack
+from collections.abc import Callable, Generator
+from contextlib import ExitStack, contextmanager
 from time import perf_counter_ns as clock
 
 from tubame import App, Done, FullScreen, Key, LazyVStack, ScrollView, Text
+
+from . import panes
 
 BURST = "\x1b[<65;4;7M" * 30
 END = b"\r\x1b[H"
@@ -33,13 +36,14 @@ def client() -> None:
     app.run(FullScreen(mouse=True))
 
 
-def pty_probe() -> dict[str, int]:
+@contextmanager
+def _pty(ready: bytes, *args: str) -> Generator[Callable[[bytes, bytes], dict[str, int]]]:
     with ExitStack() as stack:
         master, slave = os.openpty()
         stack.callback(os.close, master)
         stack.callback(os.close, slave)
         termios.tcsetwinsize(slave, (40, 120))
-        child = subprocess.Popen([sys.executable, "-m", "benchmarks.terminal"], stdin=slave, stdout=slave)
+        child = subprocess.Popen([sys.executable, "-m", "benchmarks.terminal", *args], stdin=slave, stdout=slave)
         stack.enter_context(child)
         stack.callback(child.kill)
 
@@ -59,23 +63,54 @@ def pty_probe() -> dict[str, int]:
                 if marker in data and data.endswith(end):
                     return first, bytes(data)
 
-        read_until(b"READY")
-        start = clock()
-        if os.write(master, BURST.encode()) != len(BURST):
-            raise OSError("partial PTY input")
-        first, data = read_until(b"FINISHED")
-        stop = clock()
+        def exchange(payload: bytes, marker: bytes) -> dict[str, int]:
+            start = clock()
+            if os.write(master, payload) != len(payload):
+                raise OSError("partial PTY input")
+            first, data = read_until(marker)
+            stop = clock()
+            return {
+                "first_byte_ns": first - start,
+                "complete_ns": stop - start,
+                "output_bytes": len(data),
+                "frames": data.count(END),
+            }
+
+        read_until(ready)
+        yield exchange
         os.write(master, b"q")
         # Drain the last snapshot before waiting for the child.
         read_until(b"\x1b[?1049l", b"\x1b[?25h")
         if child.wait(timeout=5):
             raise RuntimeError("terminal client failed")
-        return {
-            "first_byte_ns": first - start,
-            "complete_ns": stop - start,
-            "output_bytes": len(data),
-            "frames": data.count(END),
-        }
+
+
+def pty_probe() -> dict[str, int]:
+    with _pty(b"READY") as exchange:
+        return exchange(BURST.encode(), b"FINISHED")
+
+
+def cadence_probe(samples: int) -> dict[str, list[dict[str, int]]]:
+    """One input in flight, rotating the order of all four conditions."""
+    cases = (
+        ("key-next", b"j", 1, 0),
+        ("key-idle", b"j", 1, 40),
+        ("wheel-next", b"\x1b[<65;90;8M", 3, 0),
+        ("wheel-idle", b"\x1b[<65;90;8M", 3, 40),
+    )
+    timings: dict[str, list[dict[str, int]]] = {name: [] for name, *_ in cases}
+    offset = 0
+    with _pty(panes.marker(0).encode(), "cadence") as exchange:
+        for i in range(samples + 1):
+            shift = i % len(cases)
+            for name, payload, step, delay in cases[shift:] + cases[:shift]:
+                if delay:
+                    time.sleep(delay / 1000)
+                offset += step
+                row = exchange(payload, panes.marker(offset).encode())
+                if i:
+                    timings[name].append(row)
+    return timings
 
 
 def tmux_probe() -> dict[str, int]:
@@ -103,4 +138,7 @@ def tmux_probe() -> dict[str, int]:
 
 
 if __name__ == "__main__":
-    client()
+    if sys.argv[1:] == ["cadence"]:
+        panes.application(1000).run(FullScreen(mouse=True))
+    else:
+        client()

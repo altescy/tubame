@@ -30,7 +30,9 @@ jobs:
           mkdir -p .benchmarks
       - name: Measure candidate
         run: |
+          uv run --frozen python -m benchmarks run build.bindings --items 1000 --samples 9 --output .benchmarks/bindings-head.json
           uv run --frozen python -m benchmarks replay --samples 20 --output .benchmarks/head.json | tee .benchmarks/head.txt
+          uv run --frozen python -m benchmarks terminal cadence --samples 40 --output .benchmarks/cadence.json
           echo '```' >> "$GITHUB_STEP_SUMMARY"
           cat .benchmarks/head.txt >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
@@ -53,12 +55,15 @@ jobs:
           (
             cd "$RUNNER_TEMP"
             export PYTHONPATH="$GITHUB_WORKSPACE/baseline/src:$GITHUB_WORKSPACE/baseline"
+            "$GITHUB_WORKSPACE/.venv/bin/python" -m benchmarks run build.bindings --items 1000 --samples 9 \
+              --output "$GITHUB_WORKSPACE/.benchmarks/bindings-base.json"
             "$GITHUB_WORKSPACE/.venv/bin/python" -m benchmarks replay --samples 20 \
               --output "$GITHUB_WORKSPACE/.benchmarks/base.json"
           )
           uv run --frozen python -m benchmarks compare-replay .benchmarks/{base,head}.json | tee .benchmarks/comparison.txt
           echo '```' >> "$GITHUB_STEP_SUMMARY"
-          cat .benchmarks/comparison.txt >> "$GITHUB_STEP_SUMMARY"
+          uv run --frozen python -m benchmarks compare .benchmarks/bindings-{base,head}.json | tee .benchmarks/bindings.txt
+          cat .benchmarks/comparison.txt .benchmarks/bindings.txt >> "$GITHUB_STEP_SUMMARY"
           echo '```' >> "$GITHUB_STEP_SUMMARY"
       - name: Sample tails, scale, memory and terminal response
         if: github.event_name != 'pull_request'

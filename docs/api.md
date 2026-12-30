@@ -232,6 +232,15 @@ assert step[0].focus == ("remote", "test")
 assert app.key(step[0], " ") == Done("remote/test")
 ```
 
+For a resizable pane, give `ScrollView` an upper bound for `height` and
+let the enclosing layout offer less space. At offset zero, `PressableRows`
+can build just the rows needed for that space, including when
+`follow_focus=False`. Make each label fill its row with `.expand()` if
+the design permits it. A request for natural width or a row too narrow
+to establish the final width can require all items. The key function
+still runs for every item at construction. Validate data there or before
+creating the view; an off-screen content builder may never run.
+
 Use `FocusGroup(name, rows)` in place of `rows.scope(name)` to keep
 arrow keys inside one pane. Tab can still cross ordinary groups. Use
 `.bind("q", quit_message)` on the enclosing view to handle a

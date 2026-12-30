@@ -63,22 +63,22 @@ type Rows = dict[RowKey, Group]
 
 
 class Projections:
-    """Remember only rows admitted by the measurement cache in this draw."""
+    """Share rows within a draw; retain only eligible groups for the next draw."""
 
     def __init__(self, previous: Rows) -> None:
         self.previous = previous
-        self.candidates: Rows = {}
+        self.candidates: dict[RowKey, Element] = {}
 
-    def lookup(self, key: RowKey) -> Group | None:
-        return self.previous.get(key)
+    def lookup(self, key: RowKey) -> Element | None:
+        return self.candidates.get(key) or self.previous.get(key)
 
-    def record(self, key: RowKey, root: Group) -> None:
+    def record(self, key: RowKey, root: Element) -> None:
         if len(self.candidates) < MAX_ENTRIES:
             self.candidates[key] = root
 
     def finish(self, entries: Entries) -> Rows:
         allowed = {id(node) for node, _ in entries.values()}
-        return {k: g for k, g in self.candidates.items() if id(g) in allowed}
+        return {k: g for k, g in self.candidates.items() if isinstance(g, Group) and id(g) in allowed}
 
 
 class Measurements:

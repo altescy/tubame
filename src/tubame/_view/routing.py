@@ -228,6 +228,16 @@ class Binding(Generic[M_co]):  # noqa: UP046
 
 
 @dataclass(frozen=True, slots=True)
+class _Targets:
+    """Membership for a chain of bindings on the same validated route tuples."""
+
+    entries: tuple[Entry[object], ...]
+    hidden: tuple[FocusPath | KeyPaths, ...]
+    paths: frozenset[FocusPath]
+    runs: tuple[KeyPaths, ...]
+
+
+@dataclass(frozen=True, slots=True)
 class Routes(Generic[M_co]):  # noqa: UP046
     entries: tuple[Entry[M_co], ...] = ()
     bindings: tuple[Binding[M_co], ...] = ()
@@ -235,8 +245,15 @@ class Routes(Generic[M_co]):  # noqa: UP046
     viewports: tuple[Viewport, ...] = ()
     hidden: tuple[FocusPath | KeyPaths, ...] = ()
     panes: tuple[Viewport, ...] = ()
+    _targets: _Targets | None = field(default=None, repr=False, compare=False)
 
     def __post_init__(self) -> None:
+        targets = self._targets
+        if targets is not None:
+            if targets.entries is self.entries and targets.hidden is self.hidden:
+                return
+            # dataclasses.replace can change the active or hidden siblings.
+            object.__setattr__(self, "_targets", None)
         _check(self.entries, self.hidden)
 
     @property
@@ -323,15 +340,17 @@ class Routes(Generic[M_co]):  # noqa: UP046
         )
 
     def bind[N](self, key: Key | MouseButton, message: N, priority: bool) -> "Routes[M_co|N]":
-        binding = Binding(
-            key,
-            lambda: message,
-            frozenset(c.path for c in self.entries if isinstance(c, Control)),
-            priority,
-            tuple(c.paths for c in self.entries if isinstance(c, Run)),
-        )
-        return Routes[M_co | N](
-            self.entries, (*self.bindings, binding), self.modals, self.viewports, self.hidden, self.panes
+        targets = self._targets
+        if targets is None:
+            targets = _Targets(
+                self.entries,
+                self.hidden,
+                frozenset(c.path for c in self.entries if isinstance(c, Control)),
+                tuple(c.paths for c in self.entries if isinstance(c, Run)),
+            )
+        binding: Binding[M_co | N] = Binding(key, lambda: message, targets.paths, priority, targets.runs)
+        return Routes(
+            self.entries, (*self.bindings, binding), self.modals, self.viewports, self.hidden, self.panes, targets
         )
 
     def _locate(self, path: FocusPath | None) -> Position | None:

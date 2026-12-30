@@ -136,6 +136,7 @@ def PressableRows[T, M](
             cache = ctx.projections
             key = (token, ctx.prefix, i, active, ctx.monochrome)
             if cache is not None and (cached := cache.lookup(key)) is not None:
+                assert isinstance(cached, geo.Group)
                 roots.append(cached)
                 cache.record(key, cached)
                 continue
@@ -147,7 +148,7 @@ def PressableRows[T, M](
                 cache.record(key, roots[-1])
         return geo.Tree(geo.Group(_ROW_LAYOUT, tuple(roots)), selected)
 
-    return View(Routes((Run(paths, handle),)), RowProjection(project, len(values)))
+    return View(Routes((Run(paths, handle),)), RowProjection(project, len(values), direct=True))
 
 
 def _activate[M](path: tuple[str, ...], project: Callable[[Context], geo.Tree], on_press: M) -> View[M]:

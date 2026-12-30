@@ -96,8 +96,8 @@ def main() -> int:
     soak_cmd.add_argument("--width", type=_positive, default=120)
     soak_cmd.add_argument("--height", type=_positive, default=40)
     soak_cmd.add_argument("--output", type=Path)
-    terminal = commands.add_parser("terminal", help="measure a 30-step wheel burst in a private terminal")
-    terminal.add_argument("backend", choices=("pty", "tmux"))
+    terminal = commands.add_parser("terminal", help="measure wheel bursts or paced input in a private terminal")
+    terminal.add_argument("backend", choices=("pty", "tmux", "cadence"))
     terminal.add_argument("--samples", type=_positive, default=5)
     terminal.add_argument("--output", type=Path)
     replay = commands.add_parser("replay", help="measure live input traces and frame latency")
@@ -138,6 +138,18 @@ def main() -> int:
     if args.command == "terminal":
         from .terminal import pty_probe, tmux_probe
 
+        if args.backend == "cadence":
+            from .latency import distribution
+            from .terminal import cadence_probe
+
+            series = cadence_probe(args.samples)
+            summary = {name: distribution([r["complete_ns"] for r in rows]) for name, rows in series.items()}
+            data = metadata(Config(120, 40, 1000))
+            data.update(schema=5, backend="cadence", idle_ms=40, timings=series, summary=summary)
+            print(json.dumps(summary))
+            if args.output:
+                _save(args.output, data)
+            return 0
         probe = pty_probe if args.backend == "pty" else tmux_probe
         terminal_data = metadata(Config(120, 40, 1_000_000))
         timings = [probe() for _ in range(args.samples)]

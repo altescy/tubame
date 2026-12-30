@@ -1,6 +1,32 @@
 from tubame import Span
-from tubame._render.geometry import Group, Scroll, Spacer, Text, Tree, Window, solve
+from tubame._render.geometry import Group, Lazy, Scroll, Spacer, Text, Tree, Window, solve
 from tubame.layout import Child, Plan, Proposal, Size, Slot, Stack
+
+
+def test_lazy_slice_reuses_measurement_only_for_matching_width_in_one_solve() -> None:
+    built: list[tuple[int, int]] = []
+    widths: list[int | None] = []
+
+    def counted(p: Proposal, children: tuple[Child, ...]) -> Plan:
+        widths.append(p.width)
+        return Stack("y")(p, children)
+
+    def rows(start: int, end: int) -> Group:
+        built.append((start, end))
+        return Group(counted, (Text((Span("abcd"),)),))
+
+    def probe(p: Proposal, children: tuple[Child, ...]) -> Plan:
+        assert children[0].measure(Proposal(2, 2)) == Size(2, 2)
+        assert children[0].measure(Proposal(2, 4)) == Size(2, 4)
+        return Plan(Size(4, 3), (Slot(0, 0, Proposal(4, 3)),))
+
+    pane = Scroll(Tree(Group(Stack("y"), ())), 10, 0, False, lazy=Lazy(1, rows))
+    root = Group(probe, (pane,))
+    for _ in range(2):
+        result = solve(root, Proposal(4, 3))
+        assert result.children[0].children[0].plan.size == Size(4, 1)
+    assert built == [(0, 1)] * 2
+    assert widths == [2, 4] * 2
 
 
 def test_cache_is_local_and_proposal_sensitive() -> None:

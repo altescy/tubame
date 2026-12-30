@@ -44,6 +44,8 @@ from tubame._terminal.input import Decoder
 from tubame._terminal.screen import Alternate, Screen
 from tubame._view.core import project
 
+from .panes import panes
+
 type Operation = Callable[[], object]
 
 UPDATES = ("cold", "same", "edit", "scroll", "resize", "dense", "rebuild")
@@ -65,6 +67,7 @@ CASES = {
     "diff.sparse": "Compare and encode one changed cell in the middle row",
     "diff.dense": "Compare and encode changes on every row",
     "inline.cycle": "Reserve, grow, shrink, regrow and clear an inline screen",
+    "build.bindings": "Build two interactive panes with 40 chained key bindings",
     "build.list": "Construct a keyed ListView from existing records",
     "render.list": "Render the last focused list item",
     "render.table": "Render a three-column table at its last row",
@@ -252,6 +255,8 @@ def prepare(name: str, config: Config) -> Operation:
     if name not in CASES:
         raise ValueError(f"unknown workload: {name}")
     size = config.size
+    if name == "build.bindings":
+        return lambda: panes(config.items, 0)
     if name.startswith(("fresh.", "session.")):
         path, scenario = name.split(".")
         return _updates(config, scenario, path == "session")

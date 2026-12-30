@@ -35,6 +35,7 @@ from tubame._runtime import drive
 from tubame._terminal.screen import Alternate
 
 from .cases import Config
+from .panes import application as pane_app
 
 type Event = Input | Resize
 
@@ -162,7 +163,13 @@ def prepare_traces(config: Config) -> dict[str, Callable[[], Trace]]:
     def bind(events: tuple[Event, ...]) -> Callable[[], Trace]:
         return lambda: replay(app, config.size, events)
 
+    large = pane_app(config.items)
+    small = pane_app(8)
+    down = Mouse(config.width - 8, 7, MouseButton.WHEEL_DOWN)
     return {
+        "panes-key": lambda: replay(large, config.size, (Key("j"),)),
+        "panes-wheel": lambda: replay(large, config.size, (down,)),
+        "panes-small": lambda: replay(small, config.size, (Key("j"),)),
         **{name: bind(events) for name, events in scenarios(config.width).items()},
         "stream": lambda: replay(progress, config.size, (), deliveries=30),
     }

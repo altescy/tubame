@@ -311,7 +311,9 @@ The [benchmark suite](../benchmarks/README.md) lives outside the runtime.
 Use `cases.py` and `measure.py` for calibrated microbenchmarks. Use
 `replay.py` for buffered interaction through the driver and `latency.py`
 for raw frame distributions and comparison. `soak.py` follows memory
-across a session. `terminal.py` owns private PTY and tmux clients.
+across a session. `panes.py` shares a synthetic two-pane view across
+construction, replay and terminal benchmarks. `terminal.py` owns private
+PTY and tmux clients, including immediate and spaced input measurements.
 `__main__.py` owns the CLI. Package code remains independent of the suite.
 
 Check builder calls and retained measurements across 100 to one million
@@ -346,6 +348,13 @@ run prefixes need no key scan. Runs sharing a prefix require checking
 their keys for overlap. Search is linear in the number of entries, with
 expected constant-time lookup inside each run. `row_lookup()` returns
 ordinals for projection independently of input callbacks.
+
+Consecutive `bind` calls share a control path set and a tuple of keyed
+runs. The first binding records the validated active and hidden tuples
+on the resulting routes. Reuse requires both tuples to be identical by
+reference. Replacing either one discards the record and checks collisions
+again, including when a modal hides siblings. Individual bindings keep
+only the membership collections, never the route entries or their handlers.
 
 ### Natural width and fitting a frame
 
@@ -420,6 +429,21 @@ control's new top `y` and saved relative row `r`, start at `y - r`.
 Clamp to `[bottom - height, top]` for the new target, preferring its
 top when oversized, and finally clamp to the content. Keep a separate
 inactive target so modal return and a click's original frame can differ.
+
+For a direct `PressableRows` target, the route index identifies the
+selected child before its body is built. Defer its window until the
+layout supplies a proposal. Use the smaller of the configured height
+and the offered height for H, and share the projection for equal H
+within the current solve. The scroll still reserves its configured
+height subject to the proposal. Composite controls can have deeper
+selection paths and retain their existing projection policy.
+
+When focus following is disabled at offset zero, use the same measured
+slice as passive rows, retaining the control targets and the absolute
+line displacement for manual scrolling. An enclosing clip may need the
+position of an omitted target; measure the complete stack in that case.
+At zero height, probe a candidate for width before falling back to all
+rows. A narrow row cannot establish the width of hidden siblings.
 
 With no previous position, project H candidates ending at the focused
 index i, starting at `max(0, i + 1 - H)`, or start at zero without a
@@ -624,6 +648,18 @@ stay independent.
   The final cell comparison remains authoritative for terminal output.
 
 ### Reusing projected rows and painted cells
+
+Within a draw, overlapping probes check the current projection candidates
+before the previous generation. The index holds at most 256 elements,
+including passive text. Inline and headless scroll projections start with
+an empty local index. Only eligible measured groups can enter the next
+full-screen generation. A cache miss always invokes the ordinary builder.
+
+Within one `solve`, a lazy scroll reuses the group for an identical
+start and end on the same scroll node. The ordinary measurement cache
+still checks the proposal: outer heights can share a body measurement
+at equal width, while changing width recomputes wrapping and placement.
+Clear the slice index when the solve ends, including on failure.
 
 For `FullScreen`, separate three questions:
 

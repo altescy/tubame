@@ -441,7 +441,9 @@ the proposal. Reject a mismatched slot count or an oversized plan with
 `ValueError`. Each child receives its slot's final proposal. Clip to all
 ancestor bounds. Overlapping glyphs require a layered plan. Measurement
 can occur multiple times with different proposals; caching must not alter
-results or retain views across sessions. Live rendering may reuse eligible
+results or retain views across sessions. Overlapping viewport probes
+may share pure row projections within a draw. A change in width still
+requires measurement under the new proposal. Live rendering may reuse eligible
 control and passive row measurements across draws. Full-screen sessions
 may also reuse pure row projections and fully visible painted cells.
 Clearing these optimizations must preserve
@@ -1029,7 +1031,11 @@ needs several independent controls.
 hit rectangle, with the same clipping rules as `Pressable`. It can wrap
 or change height. Keep items immutable and builders pure: sizing, drawing
 and hit testing may skip an item or build it repeatedly. Wrap the stack
-in `ScrollView(..., height=h)` to limit it to `h` terminal lines. A
+in `ScrollView(..., height=h)` to limit it to `h` terminal lines. At the
+default offset, the allocated height can limit presentation work even
+when `h` exceeds the item count or `follow_focus=False`. The latter
+keeps focus independent of the viewport; off-screen keys still route
+input. The height does not limit how many keys are indexed. A
 natural-width request or uncertain coverage can still build all rows.
 When probing a composite pane, a stack may measure sizes without placing
 every off-screen row. Natural width still accounts for hidden rows in the
@@ -1139,8 +1145,8 @@ focus path. Reject interactive placeholders at construction with
 and a table keeps its header. The default is an empty body.
 
 Previously `ListView.content` and `Column.cell` ran for every item at
-construction. They now build passive views during
-projection. An off-screen builder might never run; drawing, sizing and
+construction. They now build passive views during projection or
+measurement. An off-screen builder might never run; drawing, sizing and
 hit testing may call it repeatedly. Exceptions propagate when the builder
 runs. Validate data up front and use immutable items and captured values
 so a snapshot stays stable. A height-limited collection can skip off-screen presentation when

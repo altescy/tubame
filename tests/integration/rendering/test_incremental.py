@@ -8,6 +8,7 @@ import pytest
 
 from tubame import (
     App,
+    Child,
     Color,
     Column,
     ControlState,
@@ -15,16 +16,21 @@ from tubame import (
     FlexibleText,
     FocusGroup,
     FullScreen,
+    Group,
     HStack,
     Inline,
     Key,
+    LazyVStack,
     ListView,
     Overlay,
     Palette,
+    Plan,
     Pressable,
     PressableRows,
+    Proposal,
     ScrollView,
     Size,
+    Slot,
     Span,
     Style,
     Table,
@@ -430,6 +436,41 @@ def test_keyboard_scroll_measures_changed_model() -> None:
     result = renderer.keyboard(app, state, Key("j"), size)
     assert not isinstance(result, Done)
     assert result[0].lines(size)[0].startswith("3")
+
+
+@pytest.mark.parametrize("kind", ["follow", "independent", "passive"])
+@pytest.mark.parametrize("mode", [FullScreen(mouse=True), Inline(height=8), None])
+def test_overlapping_row_probes_share_only_the_current_projection(kind: str, mode: FullScreen | Inline | None) -> None:
+    built: list[int] = []
+
+    def label(i: int) -> View[Never]:
+        built.append(i)
+        return Text(f"{i:03}")
+
+    def probe(p: Proposal, children: tuple[Child, ...]) -> Plan:
+        children[0].measure(Proposal(3, 2))
+        return Plan(Size(3, 6), (Slot(0, 0, Proposal(3, 6)),))
+
+    def view(_: int) -> View[int]:
+        rows: View[int]
+        if kind == "passive":
+            rows = LazyVStack(1000, content=label)
+        else:
+            rows = PressableRows(range(1000), key=str, content=lambda i, _: label(i), on_press=int)
+        return Group(probe, ScrollView(rows, height=512, follow_focus=kind == "follow"))
+
+    app = App[int, int](initial=0, view=view, update=lambda m, _: Done(m))
+    renderer = Renderer()
+    for _ in range(2):
+        built.clear()
+        current = app.start()
+        if mode is None:
+            assert current.lines(Size(3, 8))[:6] == tuple(f"{i:03}" for i in range(6))
+        else:
+            renderer.render(current, mode, 4, 8)
+        assert built == list(range(6))
+        if kind != "passive":
+            assert current.hit_test(Size(3, 8), 1, 4) == ("4",)
 
 
 def test_moving_rows_reuse_projections_and_pixels_across_panes() -> None:

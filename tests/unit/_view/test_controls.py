@@ -11,12 +11,14 @@ from tubame import (
     Mouse,
     PressableRows,
     ScrollView,
+    Size,
     Text,
     TextField,
     View,
     VStack,
 )
 from tubame._events import Emit
+from tubame._render.paint import layout
 from tubame._view.core import project, routes_of, view_key
 
 
@@ -61,7 +63,10 @@ def test_pressable_rows_register_keys_and_defer_visuals() -> None:
     assert view_key(view, last, "\t")[0] == ("page", "rows", "0")
     assert view_key(view, last, "\r")[1] == Emit("9999")
     assert not built and activated == [9999]
-    assert project(view, last).selected == (0, 9999)
+    tree = project(view, last)
+    assert tree.selected == (0, 9999)
+    assert not built
+    layout(tree, Size(20, 3))
     assert built == [(9997, False), (9998, False), (9999, True)]
     assert len(seen) == 10000
 

@@ -45,6 +45,7 @@ from tubame import (
     none,
 )
 from tubame._app import inline_frame, state_key
+from tubame._events import Emit
 from tubame.layout import Stack
 
 
@@ -56,7 +57,47 @@ def state[M](view: View[M]) -> State[int, M]:
     return App[int, M](initial=0, view=lambda _: view, update=lambda n, _: Done(n)).start()
 
 
-def test_variable_rows_match_full_traversal() -> None:
+@pytest.mark.parametrize("follow", [False, True])
+def test_pressable_rows_use_allocated_height_and_keep_routes(follow: bool) -> None:
+    calls: list[int] = []
+
+    def row(i: int, control: ControlState) -> View[Never]:
+        calls.append(i)
+        return Text(str(i)).expand().reverse(control.focused)
+
+    rows = PressableRows(range(1000), key=str, content=row, on_press=int).bold().scope("jobs")
+    pane = ScrollView(rows, height=512, follow_focus=follow)
+    current = state(pane).focused("jobs", "899")
+    for height in (4, 13, 2):
+        calls.clear()
+        size = Size(24, height)
+        start = 900 - height if follow else 0
+        assert [line.strip() for line in current.lines(size)] == [str(i) for i in range(start, start + height)]
+        assert calls == list(range(start, start + height))
+        assert current.hit_test(size, 20, height - 1) == ("jobs", str(start + height - 1))
+    assert current.focus == ("jobs", "899")
+    assert state_key(current, "\r")[1] == Emit(899)
+
+
+@pytest.mark.parametrize("follow", [False, True])
+def test_slot_height_limits_keyed_rows_even_below_declared_count(follow: bool) -> None:
+    built: list[int] = []
+
+    def label(i: int, _: ControlState) -> View[Never]:
+        built.append(i)
+        return Text(f"job {i}").expand()
+
+    rows = PressableRows(range(96), key=str, content=label, on_press=int)
+    body = ScrollView(rows, height=512, follow_focus=follow).frame(width=18, height=6)
+    current = state(body)
+    size = Size(30, 12)
+    assert current.lines(size)[5].strip() == "job 5"
+    assert set(built) == set(range(6))
+    assert current.hit_test(size, 12, 5) == ("5",)
+
+
+@pytest.mark.parametrize("follow", [False, True])
+def test_variable_rows_match_full_traversal(follow: bool) -> None:
     rng = Random(812)
     labels = ("", "日", "a\nb", "x" * 45, "e\u0301日本", "a\n\nb\nc")
     for case in range(90):
@@ -83,7 +124,7 @@ def test_variable_rows_match_full_traversal() -> None:
         indexed = PressableRows(range(count), key=str, content=display, on_press=int)
 
         def render(stack: View[int], case: int = case, height: int = height, focus: str = focus) -> State[int, int]:
-            body = FocusGroup("id", ScrollView(stack, height=height))
+            body = FocusGroup("id", ScrollView(stack, height=height, follow_focus=follow))
             if case % 3 == 0:
                 body = HStack(body, Text("|"))
             elif case % 3 == 1:

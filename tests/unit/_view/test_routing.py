@@ -77,6 +77,33 @@ def _rows(keys: tuple[str, ...], *, flat: bool = False) -> Routes[str]:
     return Routes((Run(KeyPaths.from_keys(keys), handle),))
 
 
+def test_chained_bindings_share_membership_until_composition() -> None:
+    rows = combine((_rows(("a",), flat=True), _rows(("b", "c"))))
+    first = rows.bind(Key("q"), "local", False)
+    second = first.bind(MouseButton.WHEEL_UP, "wheel", True)
+    left, right = second.bindings
+    assert left.paths is right.paths
+    assert left.runs is right.runs
+    assert first.bindings == (left,)
+    outer = combine((second, _rows(("d",)))).bind(Key("q"), "outer", False)
+    for name in ("a", "c", "d"):
+        path = (name,)
+        expected = "outer" if name == "d" else "local"
+        assert outer.dispatch(path, Key("q"), None) == (path, Reply(Emit(expected)))
+
+
+def test_replacing_bound_targets_rechecks_visible_and_hidden_collisions() -> None:
+    bound = _rows(("a", "b")).bind(Key("q"), "local", False)
+    with pytest.raises(ValueError, match="duplicate control path"):
+        replace(bound, entries=bound.entries * 2)
+    modal = replace(bound, modals=(("dialog",),))
+    with pytest.raises(ValueError, match="duplicate control path"):
+        combine((_rows(("b",), flat=True), modal))
+    changed = replace(bound, entries=_rows(("c",)).entries).bind(Key("x"), "new", False)
+    assert changed.bindings[-1].matches(("c",))
+    assert not changed.bindings[-1].matches(("a",))
+
+
 def test_run_mapping_scope_and_binding_types() -> None:
     calls: list[str] = []
 

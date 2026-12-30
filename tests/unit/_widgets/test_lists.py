@@ -3,8 +3,9 @@ from typing import Never
 
 import pytest
 
-from tubame import ListView, Text, View
+from tubame import ListView, Size, Text, View
 from tubame._events import Emit
+from tubame._render.paint import layout
 from tubame._view.core import project, routes_of, view_key
 
 
@@ -22,8 +23,9 @@ def test_offscreen_activation_and_validation_do_not_build_content() -> None:
 
     view = ListView("ids", iter(("a", "b")), key=str, content=fail, on_select=str.upper, height=1)
     assert view_key(view, ("ids", "b"), "\r")[1] == Emit("B")
+    tree = project(view, ("ids", "b"))
     with pytest.raises(ValueError, match="projected b"):
-        project(view, ("ids", "b"))
+        layout(tree, Size(20, 1))
     with pytest.raises(ValueError, match="duplicate control path"):
         ListView("ids", ("a", "b", "b"), key=str, content=fail, on_select=len, height=1)
 
