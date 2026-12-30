@@ -40,12 +40,12 @@ jobs:
           work=$(mktemp -d)
           trap 'rm -rf "$work"' EXIT
           uv build --out-dir "$work/dist"
-          uv run --frozen python tools/check_dist.py "$work/dist" --local
+          uv run --frozen python tools/check_dist.py "$work/dist"
           uv venv "$work/env"
           uv pip install --no-deps --python "$work/env/bin/python" "$work"/dist/*.whl
           "$work/env/bin/python" "$work/tutorial/check_counter.py"
           cp -R examples "$work/"
-          awk '/^```python$/ {code=1; next} /^```$/ {code=0; next} code' docs/api.md > "$work/guide.py"
+          awk '/^```python$/ {code=1; next} /^```$/ {code=0; next} code' docs/users/api.md > "$work/guide.py"
           test -s "$work/guide.py"
           cat >> "$work/guide.py" <<'PY'
 

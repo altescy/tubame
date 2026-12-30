@@ -65,3 +65,9 @@ test inline sizing. Jobs wait for explicit completion.
 
 Windows and inline mouse input are outside the supported scope. Character
 widths can vary with the terminal, font and Python Unicode database.
+
+## License
+
+Tubame is released under the MIT License. The bundled Unicode grapheme
+data is covered by the Unicode License v3. The full notice is included
+alongside the data in `tubame/_render/grapheme.py`.

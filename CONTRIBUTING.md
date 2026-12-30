@@ -4,13 +4,12 @@
 
 Write maintained content in English, including code comments, public errors,
 examples, test names and documentation. Use literal non-English text when the
-text itself is test data, such as a wide glyph or combining sequence. Working
-records in `reports/` and `research_notes/` are exempt from the language rule.
+text itself is test data, such as a wide glyph or combining sequence.
 
-Use the [v0.25 specification](docs/specification.md) for observable behavior.
+Use the [v0.25 specification](docs/developers/specification.md) for observable behavior.
 During pre-release development, prefer a coherent API over backward
 compatibility. Remove redundant paths when improving a contract. Update
-the specification, application examples, tests and [API guide](docs/api.md)
+the specification, application examples, tests and [API guide](docs/users/api.md)
 together. Include a test that distinguishes the intended behavior.
 
 ## Code conventions
@@ -35,20 +34,19 @@ together. Include a test that distinguishes the intended behavior.
 - Use explicit public exports. Keep implementation modules private. Public
   docstrings describe units, defaults, errors and cancellation or ownership
   rules where relevant. Keep the import path free of I/O and terminal detection.
-- Keep work under `src/tubame`, `tests`, `examples` and `docs` independent of
-  working records. Include the `py.typed` marker in the distribution.
+- Include the `py.typed` marker in the distribution.
 
 ## Development checks
 
 Use `uv sync --frozen` to prepare the locked environment. Install tmux for emulator tests.
 The following checks run against the maintained tree. See the
-[module ownership guide](docs/implementation.md#module-ownership) before
+[module ownership guide](docs/developers/implementation.md#module-ownership) before
 adding files. Mirror package paths in `tests/unit/` and put cross-module
 framework workflows in `tests/integration/{application,components,rendering,terminal}/`.
 Keep test drivers under `terminal/apps/`. Use `tests/examples/<name>/` for
 application-specific behavior including terminal tests, `tests/contracts/`
 for public/type/dependency contracts and `tests/benchmarks/` for benchmark
-tooling. Use [Pilot](docs/api.md#test-an-application-without-a-terminal) for
+tooling. Use [Pilot](docs/users/api.md#test-an-application-without-a-terminal) for
 headless application scenarios. Shared helpers live in `tests/support/`. Mark terminal tests with
 `terminal` and emulator tests with both `terminal` and `tmux`. Use
 `uv run pytest -m "not terminal"` for a fast pass. Run the full suite before
@@ -75,7 +73,7 @@ For performance work, follow the [benchmark guide](benchmarks/README.md).
 Capture a baseline before changing the implementation. Keep wall-clock
 thresholds out of correctness tests.
 
-Before tagging a candidate, follow the [release checks](docs/release.md).
+Before tagging a candidate, follow the [release checks](docs/developers/release.md).
 
 ## Test conventions
 
@@ -92,4 +90,4 @@ Before tagging a candidate, follow the [release checks](docs/release.md).
   on every exit path. Mark platform-specific skips explicitly.
 - Include regression tests for fixed failures. For terminal changes, exercise
   both display modes and an exceptional exit. See the
-  [acceptance matrix](docs/implementation.md#acceptance-matrix).
+  [acceptance matrix](docs/developers/implementation.md#acceptance-matrix).

@@ -1,8 +1,10 @@
 [project]
 name = "tubame"
-version = "0.7.0"
+version = "0.1.0"
 description = "Typed functional terminal interfaces for inline and full-screen applications"
-readme = "docs/package.md"
+readme = "docs/users/package.md"
+license = "MIT AND Unicode-3.0"
+license-files = ["LICENSE"]
 authors = [
     { name = "altescy", email = "me@altescy.jp" }
 ]

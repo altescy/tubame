@@ -3,7 +3,6 @@
 import argparse
 import hashlib
 import re
-import sys
 import tarfile
 import tomllib
 from email.parser import BytesHeaderParser
@@ -18,7 +17,7 @@ def require(condition: bool, reason: str) -> None:
         raise SystemExit(reason)
 
 
-def check(directory: Path, *, local: bool) -> None:
+def check(directory: Path) -> None:
     project = tomllib.loads((ROOT / "pyproject.toml").read_text())["project"]
     version = project["version"]
     stem = f"tubame-{version}"
@@ -54,23 +53,16 @@ def check(directory: Path, *, local: bool) -> None:
             require(data == archive.read(name) == read("src/" + name), f"Payload mismatch: {name}")
         guide = read(project["readme"])
         require(guide == (ROOT / project["readme"]).read_bytes() and meta.endswith(guide), "Stale package guide")
+        require(
+            read("LICENSE") == (ROOT / "LICENSE").read_bytes() == archive.read(info + "licenses/LICENSE"),
+            "Project license mismatch",
+        )
     headers = BytesHeaderParser().parsebytes(meta)
     for header, value in (("Name", "tubame"), ("Version", version), ("Requires-Python", ">=3.13")):
         require(headers[header] == value, f"Unexpected {header}")
     require("Requires-Dist" not in headers, "Unexpected runtime dependency")
-    if not headers["License-Expression"]:
-        require(local, "Release blocked: missing project license expression")
-        print("Local build only: project license is not declared.", file=sys.stderr)
-    elif not local:
-        license_file = ROOT / "LICENSE"
-        require(license_file.is_file(), "Release blocked: expected LICENSE")
-        with ZipFile(wheel) as built, tarfile.open(source) as sdist:
-            notice = sdist.extractfile(f"{stem}/LICENSE")
-            require(
-                notice is not None
-                and notice.read() == license_file.read_bytes() == built.read(f"{stem}.dist-info/licenses/LICENSE"),
-                "Project license mismatch",
-            )
+    require(headers["License-Expression"] == "MIT AND Unicode-3.0", "Unexpected license expression")
+    require(headers.get_all("License-File") == ["LICENSE"], "Unexpected license files")
     snippets = re.findall(r"^```python\n(.*?)^```$", guide.decode(), re.MULTILINE | re.DOTALL)
     require(len(snippets) == 2, "Expected a standalone counter and its test")
     examples = directory.parent / "tutorial"
@@ -85,6 +77,5 @@ def check(directory: Path, *, local: bool) -> None:
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     parser.add_argument("directory", type=Path)
-    parser.add_argument("--local", action="store_true", help="allow a development build without a project license")
     args = parser.parse_args()
-    check(args.directory, local=args.local)
+    check(args.directory)

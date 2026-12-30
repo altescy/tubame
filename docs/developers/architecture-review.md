@@ -4,21 +4,21 @@
 independent copies of an asynchronous component can be composed safely and
 focus can be restored through stacked dialogs.** This review records the v0.9 baseline.
 The [current specification](specification.md) now includes scoped work
-and the [dual picker](../examples/gallery/dual_picker.py) exercises it.
-The [focus guide](api.md#focus-and-editing) describes the v0.11 decisions:
+and the [dual picker](../../examples/gallery/dual_picker.py) exercises it.
+The [focus guide](../users/api.md#focus-and-editing) describes the v0.11 decisions:
 a synchronous command carries one-shot intent, and sessions keep modal
 history. The observations below describe the original baseline.
 
 ## What a component needs
 
-Use the [counter](../examples/counter/main.py) as the lower bound on ceremony.
+Use the [counter](../../examples/counter/main.py) as the lower bound on ceremony.
 It needs a model, a view, an update function and a way to finish. Keep
 `App(initial=..., view=..., update=...)`, `none()` and `Done(model)`.
 Adding a component base class, a store or a registration step would affect
 every counter without fixing the ownership problems below. Returning a
 bare model as a shortcut creates ambiguity for tuple-valued models.
 
-Use a pair of [asynchronous pickers](../tests/integration/terminal/apps/picker_app.py)
+Use a pair of [asynchronous pickers](../../tests/integration/terminal/apps/picker_app.py)
 as the upper bound. The current picker uses unkeyed work and rejects old
 revisions in its update. A stronger test is to give both copies a local
 job called `load`, a timer called `tick` and a text field called `q`.
@@ -40,9 +40,9 @@ There are three independent questions:
 
 ### 1. Work ownership is the first design change
 
-[`Command.map`](../src/tubame/_command.py) and
-[`Subscription.map`](../src/tubame/_subscription.py) preserve keys.
-[`Work`](../src/tubame/_work.py) maintains separate session-wide tables
+[`Command.map`](../../src/tubame/_command.py) and
+[`Subscription.map`](../../src/tubame/_subscription.py) preserve keys.
+[`Work`](../../src/tubame/_work.py) maintains separate session-wide tables
 for jobs and sources. Within each table a string key identifies one owner.
 
 | Experiment on the current scheduler | Observation |
@@ -90,11 +90,11 @@ failure propagation in the runtime.
 
 ### 2. Make focus changes explicit
 
-[`App.send`](../src/tubame/_app.py) compares requests derived from the old
+[`App.send`](../../src/tubame/_app.py) compares requests derived from the old
 and new model. Unchanged requests correctly leave Tab navigation alone.
 After a user moves from A to B, the same model request for A cannot ask
 again. A changed request can also override modal restoration. One saved
-path and the modal boolean in [`Routes`](../src/tubame/_view/routing.py)
+path and the modal boolean in [`Routes`](../../src/tubame/_view/routing.py)
 cannot distinguish all layers.
 
 | Sequence | Current result |
@@ -123,7 +123,7 @@ for tests. Reset the editing cursor on a change of target as today.
 
 ### 3. Retain typed functions as the component boundary
 
-The [Checklist](../examples/gallery/checklist.py) shows that a view alone can be
+The [Checklist](../../examples/gallery/checklist.py) shows that a view alone can be
 reused. The picker needs local update as well. A child update can return
 `tuple[Child, Command[ChildMsg]]`; the parent replaces its child and lifts
 the command. Reserve `Done` for session exit. Model a pane close as a typed
@@ -178,7 +178,7 @@ must preserve type inference without casts and allow a view-only child.
 
 ### 5. Preserve the session and tighten implementation boundaries
 
-[`drive`](../src/tubame/_runtime.py) serializes messages and owns tasks.
+[`drive`](../../src/tubame/_runtime.py) serializes messages and owns tasks.
 Keep one driver for inline and full-screen modes. Keep terminal reservation,
 resize recovery, escape decoding, color reduction and scrollback in the
 terminal layer. Preserve the distinction between headless snapshots and a
@@ -190,7 +190,7 @@ description and restoration history private and keep model, focus, cursor,
 snapshot rendering and hit testing supported. Move live `Renderer` and
 inline measurement coordination out of `_app.py` if that allows one shared
 render path without importing the terminal into the pure session. Enforce
-the dependency direction in the [architecture tests](../tests/contracts/test_architecture.py).
+the dependency direction in the [architecture tests](../../tests/contracts/test_architecture.py).
 Avoid exposing geometry trees or scheduler owners for debugging.
 
 For diagnostics, start with a deterministic headless trace of input,

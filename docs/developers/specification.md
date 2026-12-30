@@ -20,7 +20,7 @@ persistence and a command-line launcher are outside v0.25.
 ## 2. Public surface
 
 Only `tubame`, `tubame.layout`, `tubame.style` and `tubame.testing` are public modules.
-The [export index](api.md#supported-imports) lists the supported names.
+The [export index](../users/api.md#supported-imports) lists the supported names.
 Use the documented factories and methods; dataclass storage, generated
 constructors of factory-owned values and private module locations are
 implementation details.
@@ -125,7 +125,7 @@ injects a parent message independently of pending jobs and sources.
 
 This package is unpublished. Choose the clearest interface for each
 operation. Replace superseded entry points directly; update consumers,
-type fixtures and the [API guide](api.md) in the same change.
+type fixtures and the [API guide](../users/api.md) in the same change.
 
 - Use keyword arguments for `Inline`, `FullScreen`, `Style`, `ResolvedStyle`,
   `Symbols` and `Theme`. Pass key and mouse modifiers by name. The `size`

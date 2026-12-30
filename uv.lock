@@ -112,7 +112,7 @@ wheels = [
 
 [[package]]
 name = "tubame"
-version = "0.7.0"
+version = "0.1.0"
 source = { editable = "." }
 
 [package.dev-dependencies]

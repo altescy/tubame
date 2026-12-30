@@ -1,7 +1,7 @@
 # Public API guide
 
 Use Python 3.13 or later and import application code from `tubame`.
-The [specification](specification.md) defines behavior. Examples follow the
+The [specification](../developers/specification.md) defines behavior. Examples follow the
 current development API.
 
 ## Supported imports
@@ -71,7 +71,7 @@ Start with `Theme()` for terminal colors. For explicit palettes, pass
 `theme=Theme.dark()` or `theme=Theme.light()` to `App`. Use
 `theme=lambda m: Theme.dark() if m.dark else Theme.light()` for an
 in-session switch. In a frequently updated view, keep immutable palettes
-in a tuple as in the [gallery](../examples/gallery/main.py).
+in a tuple as in the [gallery](../../examples/gallery/main.py).
 
 ```text
 Button("save", "Save", on_press=Save(), variant=ButtonVariant.primary)
@@ -96,7 +96,7 @@ markers across the app. A local override only changes the component's
 value symbols. Custom controls can read the same theme at projection time:
 `Pressable("go", lambda state: Text(state.theme.marker(state.focused) + "Go"), on_press=Go())`.
 Keep the builder passive; its parent supplies focus and activation.
-See [the component pages](../examples/gallery/pages.py) for live examples.
+See [the component pages](../../examples/gallery/pages.py) for live examples.
 
 `Pressable` and `PressableRows` pass an immutable `ControlState` to their
 content builders. Use `state.focused` where an earlier builder received a
@@ -120,7 +120,7 @@ to `Panel` or `view.border` to accent only the outline and title when a
 child has focus. Set `style=Style(bold=False)`
 to give the title the same weight as its border. In `Tabs`, a trailing check mark and
 reverse video identify the selected page. The marker and underline follow
-keyboard focus. Try moving between choices in the [Gallery](../examples/gallery/README.md)
+keyboard focus. Try moving between choices in the [Gallery](../../examples/gallery/README.md)
 with `NO_COLOR=1`.
 
 ## Choose a component
@@ -193,8 +193,8 @@ available for scrolling. Height and offset count wrapped terminal rows.
 Only entries intersecting the viewport are rendered. Constructing a new
 view still indexes the retained history. For a long-running stream, bound
 the model history and optionally use `limit=200` to retain only the latest
-200 entries before wrapping. See [Pulse](../examples/pulse/log_watch.py)
-for a live example and [Review](../examples/review/view.py) for a file
+200 entries before wrapping. See [Pulse](../../examples/pulse/log_watch.py)
+for a live example and [Review](../../examples/review/view.py) for a file
 list next to a separately scrollable, read-only patch.
 
 ## Build and test a custom control
@@ -252,8 +252,8 @@ a control, binding or modal even if it produces no message. Supplying
 interactive content raises `ValueError` when the value is built. A row builder can return text,
 a panel or other passive composition. For a row with a separate button
 and an editor, give each its own target using `ForEach`. See the
-[Checklist implementation](../examples/gallery/checklist.py) and
-[embedding test](../tests/examples/gallery/test_checklist.py) for local action
+[Checklist implementation](../../examples/gallery/checklist.py) and
+[embedding test](../../tests/examples/gallery/test_checklist.py) for local action
 types, detail expansion and reuse inside a larger application.
 
 Use `.expand()` on a row label when it should occupy the available width.
@@ -322,7 +322,7 @@ disable the form as a whole. Disabling only Save leaves Enter available
 in an enabled editor. Always validate the model in `update` before
 starting work or returning `Done`.
 
-The [route example](../examples/gallery/trip.py) checks two fields together.
+The [route example](../../examples/gallery/trip.py) checks two fields together.
 It shows hints until the first attempt, then derives errors after each edit
 and requests focus on the first invalid field only when submitted. Run
 `uv run python -m examples.gallery.trip` and try entering the same city twice.
@@ -370,8 +370,8 @@ from its key, include the key in the message. A tree branch uses Space
 for disclosure and Enter for activation. An `empty` view is passive;
 put actions such as clearing a filter outside the collection.
 
-Try [Gallery's Collections page](../examples/gallery/pages.py) to see
-the same selection in three controls. The [CSV viewer](../examples/workbench/csv_viewer.py)
+Try [Gallery's Collections page](../../examples/gallery/pages.py) to see
+the same selection in three controls. The [CSV viewer](../../examples/workbench/csv_viewer.py)
 keeps its table header visible when a filter matches no rows.
 
 ## Reuse a child with asynchronous work
@@ -408,15 +408,15 @@ A second counter can use the same local ID and timer key. Apply the scope
 once at each boundary: `left(child)` applies
 `child.scope(left.name).map(left.lift)`. A `FocusGroup` already prefixes
 paths, so use `FocusGroup(left.name, child_view.map(left.lift), modal=True)`
-for a modal child. See [Workbench](../examples/workbench/main.py).
+for a modal child. See [Workbench](../../examples/workbench/main.py).
 
 For fixed children with distinct message wrappers, a constructor can be
-the lift. [Pulse](../examples/pulse/main.py) defines `HOST = Scope("host", Host)`
+the lift. [Pulse](../../examples/pulse/main.py) defines `HOST = Scope("host", Host)`
 once. It renders `HOST(host.view(m.host))` on the host page and keeps
 `HOST.subscriptions(host.subscriptions(m.host))` in the desired sources
 even on other pages.
 
-The [dual picker](../examples/gallery/dual_picker.py) uses a dynamic scope
+The [dual picker](../../examples/gallery/dual_picker.py) uses a dynamic scope
 per pane. Capture the stable name instead of the current model or list
 position: an unchanged source keeps its original mapper. A search with
 `key="load"` supersedes that child's previous search. Clearing the field
@@ -437,7 +437,7 @@ view. Use `batch(job, request_focus("body"))` to start work in the same
 step. The last request in a batch wins. The request runs once, before
 jobs. Missing or disabled targets do not override normal focus recovery.
 
-The [scratch note](../examples/gallery/note.py) uses `.disabled(empty)` on Review.
+The [scratch note](../../examples/gallery/note.py) uses `.disabled(empty)` on Review.
 Tab skips it until the note has content. In Review, choose Clear, then
 dismiss the confirmation. Focus returns to Clear. Dismiss Review and it
 returns to Review in the editor. Choosing Edit instead explicitly moves
@@ -484,7 +484,7 @@ emphasize a container while it or any active descendant owns focus.
 appearance. Keep a text cue for terminals with styling disabled. Set
 `Theme(selection=Color.blue, on_selection=Color.white)` for selected text.
 
-The [draft editor](../examples/workbench/markdown_editor.py) uses `Markdown` with
+The [draft editor](../../examples/workbench/markdown_editor.py) uses `Markdown` with
 a custom `code_block(source, language)` function. It returns a passive
 `Code` view with line numbers and a highlighted first line. To show a
 source excerpt, use `Code(source, language="py", line_numbers=True,
@@ -550,8 +550,8 @@ usable layout size. Inspect `screen.lines` for exact padding or
 `expect_text` searches visible lines after trimming their trailing spaces.
 `expect_focus()` checks for no focus. Assertion failures show numbered rows,
 layout size, focus, cursor, selection and completion status. Use synthetic
-data if test output will be shared. See the [form test](../tests/examples/gallery/test_trip.py)
-and [Review navigation](../tests/examples/review/test_review.py).
+data if test output will be shared. See the [form test](../../tests/examples/gallery/test_trip.py)
+and [Review navigation](../../tests/examples/review/test_review.py).
 
 ### Control asynchronous results
 
@@ -601,7 +601,7 @@ parent message directly without checking a source or consuming a job.
 Test an actual source separately with `Subscription.run` and a controlled
 clock or iterator. For cancellation, terminal bytes and cleanup in a live
 session, keep runtime and terminal tests. See the
-[dual picker scenario](../tests/examples/gallery/test_dual_picker.py).
+[dual picker scenario](../../tests/examples/gallery/test_dual_picker.py).
 
 ## Type checking and diagnostics
 
@@ -634,3 +634,26 @@ Single-line
 decorations and spinner frames now reject the same line boundaries
 as single-line controls. For arbitrary multiline content, use `Text`,
 or transform a label explicitly with `" ".join(value.splitlines())`.
+
+## Compatibility notes
+
+Use the [export index](#supported-imports) for `tubame`,
+`tubame.layout`, `tubame.style` and `tubame.testing`. Update older internal imports to these
+paths and replace `Divider()` with `Rule()`. Empty stacks and batches
+infer `Never` as their message type.
+
+`view.is_passive` checks for controls, bindings and modal capture without
+building rows. Use passive content inside `Pressable` and `PressableRows`.
+Choose `ForEach` for a row containing several independent controls.
+
+Try the [Checklist](../../examples/gallery/README.md)
+in either terminal mode. Use `app.snapshot(model, focus=path)` for a fresh
+headless state and `app.key`, `app.mouse` or `app.send` to continue a session.
+
+Use `.scope(name)` for identity, `FocusGroup` for keyboard navigation and
+`ScrollView` for a viewport. `FocusPath` names a tuple of path segments.
+Styling a keyed stack before scrolling preserves bounded row generation
+when coverage is known.
+Spinner frames, badges and border titles now reject all Python line
+boundaries, including trailing separators. Normalize external labels
+or use multiline `Text`. See the [API design](../developers/specification.md#api-design-in-the-v025-draft).

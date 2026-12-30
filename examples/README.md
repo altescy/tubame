@@ -40,4 +40,4 @@ with `uv run python -m examples.gallery.trip`.
   and [log rotation](pulse/log_watch.py).
 
 The smaller modules can be exercised in isolation. The [application tests](../tests/examples/)
-show how to drive each workflow. See the [API guide](../docs/api.md) for the contracts.
+show how to drive each workflow. See the [API guide](../docs/users/api.md) for the contracts.

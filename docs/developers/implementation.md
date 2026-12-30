@@ -28,8 +28,8 @@ A `request_scroll` resolves against the updated tree, after focus requests.
 Compute candidate indices at the actual scroll height. Use measured
 slot positions for wrapped rows, and fall back to the complete stack if
 a proposed width or either omitted edge cannot be proved. Keyed controls
-retain their separate path lookup. See [pointer and page tests](../tests/integration/application/test_scroll.py)
-and the [Review workflow](../tests/examples/review/test_review.py).
+retain their separate path lookup. See [pointer and page tests](../../tests/integration/application/test_scroll.py)
+and the [Review workflow](../../tests/examples/review/test_review.py).
 
 ## Visual design
 
@@ -50,7 +50,7 @@ add a second state hierarchy for hover, focus or disabled styling.
 The live driver resolves color depth before the first measure. Session
 snapshots pass a monochrome flag to view projection so a button can
 exchange padding for delimiters without changing its footprint.
-The [appearance tests](../tests/integration/components/test_appearance.py)
+The [appearance tests](../../tests/integration/components/test_appearance.py)
 check cell roles, overrides, color-free markers and live/headless agreement.
 
 ## Public API boundaries
@@ -110,7 +110,7 @@ and fixtures with `python tools/update_graphemes.py UCD_DIR` using the
 `auxiliary/GraphemeBreakProperty.txt`, `auxiliary/GraphemeBreakTest.txt`,
 `emoji/emoji-data.txt`, `DerivedCoreProperties.txt` and the
 [Unicode license](https://www.unicode.org/license.txt) saved as `license.txt`. Run `uv run --frozen ruff format src/tubame/_render/grapheme.py` after regeneration.
-The generated tables and tests include the license. No downloads occur
+The generated tables and tests include the full license. No downloads occur
 at runtime. ASCII editors use a range; non-ASCII editors index source
 boundaries once per value. Selection and the moving end of a drag are
 session data. Project selection as styled spans; calculate marker geometry
@@ -121,7 +121,7 @@ keeps a selection and handles paste separately. [Bubbles textinput](https://gith
 also consumes paste as a distinct message. Keep terminal framing in the
 decoder, normalization in the editor and effects in the application.
 [Rich Syntax](https://github.com/Textualize/rich/blob/master/rich/syntax.py)
-motivates logical line highlighting. The [draft editor](../examples/workbench/markdown_editor.py)
+motivates logical line highlighting. The [draft editor](../../examples/workbench/markdown_editor.py)
 passes a code block renderer to Markdown using only public factories.
 
 ## Decisions
@@ -138,18 +138,18 @@ passes a code block renderer to Markdown using only public factories.
 
 ## Component ownership
 
-The [composition helper](../src/tubame/_scope.py) pairs one stable owner
-segment with a pure lift. In [Pulse](../examples/pulse/main.py), the
+The [composition helper](../../src/tubame/_scope.py) pairs one stable owner
+segment with a pure lift. In [Pulse](../../examples/pulse/main.py), the
 same names and wrappers previously appeared at eight call sites across
 three pages. Three declarations now cover the views, commands and sources.
-The [dual picker](../examples/gallery/dual_picker.py) no longer needs its
+The [dual picker](../../examples/gallery/dual_picker.py) no longer needs its
 own overloads. Its mapper closes over the name alone so a retained source
 does not extend an old picker model's lifetime.
 
 Keep `Scope` outside the application driver. Delegate to the existing
 `scope` and `map` operations without inspecting job factories or routes.
-The [type and ownership tests](../tests/unit/test__scope.py) exercise
-description kinds, nested paths and lazy conversion. The [driver tests](../tests/integration/application/test_composition.py)
+The [type and ownership tests](../../tests/unit/test__scope.py) exercise
+description kinds, nested paths and lazy conversion. The [driver tests](../../tests/integration/application/test_composition.py)
 use colliding local keys and a cancelled job that returns a late value.
 A parent keeps explicit control of child updates, `Done`, source lifetime
 and page visibility. A scope has no registry and needs no teardown.
@@ -182,7 +182,7 @@ key. Simulated results bypass factories. A real await runs in the caller's
 task, so suppression of a late value requires no background task group.
 Share source address validation with the live driver. The pilot keeps
 descriptions only; the live driver owns cancellation and delivery receipts.
-[Tests](../tests/unit/testing/test__pilot.py) cover replacement during an
+[Tests](../../tests/unit/testing/test__pilot.py) cover replacement during an
 await, invalid source sets, terminal modes and failure diagnostics.
 
 ## API stabilization
@@ -193,10 +193,10 @@ key normalization. Expose frame policies through the `Layout` protocol;
 only internal rendering code needs the concrete frame and bounds types.
 
 Design around the current use cases. Keep focus identity, navigation and
-clipping independent. The [API tests](../tests/contracts/test_public_api.py)
+clipping independent. The [API tests](../../tests/contracts/test_public_api.py)
 exercise each through the same application and check example imports against
 the public package. Avoid aliases and old-signature fixtures during development.
-Keep [the API guide](api.md), type fixtures and installed-wheel checks in sync.
+Keep [the API guide](../users/api.md), type fixtures and installed-wheel checks in sync.
 
 `View` describes composition. Only `_view/core.py` unwraps the projection
 function and route table. `ScrollView` preserves the table and wraps the
@@ -302,12 +302,12 @@ composes children with it in `_view/containers.py`. A new key sequence starts in
   README with commands and controls. Keep domain logic local and use
   only public imports. Place its tests in `tests/examples/<name>/`,
   including workflows driven by an emulator.
-- Keep accepted contracts in `docs/specification.md`, design decisions here
-  and developer practice in `CONTRIBUTING.md`. Do not import working records.
+- Keep accepted contracts in `docs/developers/specification.md`, design decisions here
+  and developer practice in `CONTRIBUTING.md`.
 
 ### Performance measurement
 
-The [benchmark suite](../benchmarks/README.md) lives outside the runtime.
+The [benchmark suite](../../benchmarks/README.md) lives outside the runtime.
 Use `cases.py` and `measure.py` for calibrated microbenchmarks. Use
 `replay.py` for buffered interaction through the driver and `latency.py`
 for raw frame distributions and comparison. `soak.py` follows memory
@@ -318,7 +318,7 @@ PTY and tmux clients, including immediate and spaced input measurements.
 
 Check builder calls and retained measurements across 100 to one million
 rows. Compare cold and live paths and verify command delivery. The
-[interaction checks](../benchmarks/README.md#live-interaction-regression-checks)
+[interaction checks](../../benchmarks/README.md#live-interaction-regression-checks)
 record application-level latency separately from these deterministic tests.
 
 ## Integration rules
@@ -472,7 +472,7 @@ but the width and the actual height of a slot's contents can still vary.
   Arbitrary offsets on control stacks, gaps and custom stack policies retain
   normal traversal. No application state is retained between frames.
 
-The [window tests](../tests/integration/rendering/test_windowing.py) compare against
+The [window tests](../../tests/integration/rendering/test_windowing.py) compare against
 a custom policy delegating to the same stack algorithm with full traversal.
 Use `render.list`, `render.table`, `render.tree` and `input.hit` to measure
 prepared views; use `build.list` separately for construction cost.
@@ -497,8 +497,8 @@ text boxes, with absolute row positions inside a full-height body. A
 partial entry is wrapped in full. Root viewports can apply a known terminal
 height on the first pass because they reserve their configured height.
 
-[History tests](../tests/unit/_render/test_history.py) check extents against
-ordinary wrapping and count the actual text wraps. [Session tests](../tests/integration/rendering/test_log.py)
+[History tests](../../tests/unit/_render/test_history.py) check extents against
+ordinary wrapping and count the actual text wraps. [Session tests](../../tests/integration/rendering/test_log.py)
 compare the optimized view with a complete stack after input and resizing.
 Measure construction and prepared rendering separately with `build.log`
 and `render.log`. Variable-width histories can still require a linear scan
@@ -523,7 +523,7 @@ allocating those pairs. Trees already carry keys on their nodes. A shared
 prefix keeps the header aligned with focus and selection markers. Only an
 empty set of row routes produces a passive body in this helper; substitute
 the placeholder before applying the viewport and focus group.
-[Collection tests](../tests/integration/components/test_collections.py)
+[Collection tests](../../tests/integration/components/test_collections.py)
 exercise one-shot inputs, filtering, disclosure, narrow marks and hit tests.
 
 `Table` delegates its body to `ListView`, keeping the header outside the
@@ -575,9 +575,9 @@ For a valid frame each complete row needs at least its width in UTF-8
 bytes, plus positioning. If a patch exceeds that lower bound, compare
 its actual byte length with a complete row. This limits repeated SGR
 and OSC 8 overhead. The planner does not attempt global minimization.
-The [replay tests](../tests/integration/rendering/test_intervals.py) check encoded
+The [replay tests](../../tests/integration/rendering/test_intervals.py) check encoded
 cells, styles, destinations and cursor state against fresh draws.
-The [terminal driver](../tests/integration/terminal/apps/interval_app.py) exercises
+The [terminal driver](../../tests/integration/terminal/apps/interval_app.py) exercises
 overlapping wide glyphs and writes at the usable right margin in tmux.
 
 ### Glyph and cell sharing
@@ -643,7 +643,7 @@ stay independent.
   than predicting allocator bytes. Two generations may coexist while drawing.
   Dense changes still pay eligibility and comparison costs.
 - `State.cells`, `State.lines` and pointer probes continue to work without
-  a session cache. [Equivalence tests](../tests/integration/rendering/test_incremental.py)
+  a session cache. [Equivalence tests](../../tests/integration/rendering/test_incremental.py)
   check warm and cleared sessions against those independent snapshots.
   The final cell comparison remains authoritative for terminal output.
 
@@ -723,9 +723,9 @@ theme resolution run once through the ordinary render pipeline.
   change to repaint. Only the terminal encoder emits the control sequence.
   Close each hyperlink at the interval boundary, even if a later run on the same row reopens it.
 
-The [content tests](../tests/integration/components/test_content.py) cover URL validation,
+The [content tests](../../tests/integration/components/test_content.py) cover URL validation,
 clipping, wrapping, monochrome fallback and output boundaries. The
-[log watcher](../examples/pulse/log_watch.py) combines a bounded model, a cancellable
+[log watcher](../../examples/pulse/log_watch.py) combines a bounded model, a cancellable
 stream and pure content views in both display modes.
 
 ### Component boundaries
@@ -745,9 +745,9 @@ Build `Form` in `_widgets/forms.py`. Check `View.has_focus_targets` before attac
 an ordinary Enter binding: a binding with no paths could otherwise fire
 when the entire screen has no focus. Reuse focus groups, binding precedence
 and stack layout. `Field` composes public views; feedback has no interaction
-state. [Form tests](../tests/integration/components/test_forms.py) cover
+state. [Form tests](../../tests/integration/components/test_forms.py) cover
 nested forms, disabled children, modal isolation and message types.
-[The route example](../examples/gallery/trip.py) keeps cross-field checks
+[The route example](../../examples/gallery/trip.py) keeps cross-field checks
 in one pure function shared by the update and view.
 
 Use `_widgets/forms.py` and `_widgets/choice.py` for controlled values,
@@ -755,9 +755,9 @@ Use `_widgets/forms.py` and `_widgets/choice.py` for controlled values,
 `_widgets/table.py` and `_widgets/tree.py` for their own data contracts.
 Keep modal surfaces in `_widgets/dialogs.py`. The architecture test checks
 imports from sibling packages against the public exports. The custom card
-in [component tests](../tests/integration/components/test_components.py) exercises
+in [component tests](../../tests/integration/components/test_components.py) exercises
 focus, adaptive content, padding, scope, mapping and mouse activation
-without renderer access. The [CSV viewer](../examples/workbench/csv_viewer.py)
+without renderer access. The [CSV viewer](../../examples/workbench/csv_viewer.py)
 exercises keyed rows, sorting and modal restoration in both terminal modes.
 
 ### Rendering boundaries
@@ -770,7 +770,7 @@ geometry. Keep names and concrete color values in `style/`; platform escape
 codes belong exclusively to the terminal layer. Style modifiers and theme
 resolution must preserve the message type, focus path and glyph dimensions.
 
-The [architecture checks](../tests/contracts/test_architecture.py) verify
+The [architecture checks](../../tests/contracts/test_architecture.py) verify
 top-level import directions and mirrored unit-test paths. Update the dependency
 allowlist and this table together when introducing a new boundary. Test a new
 style with a headless cell assertion, a plain-text assertion and an encoding
@@ -823,7 +823,7 @@ glyph at the right edge. Keep source offsets on grapheme boundaries.
 The first prototype tried parent-first shortcut handling. With a parent
 binding for `q`, a focused query field lost the character. A control-first
 trial kept the text editable. Priority bindings provide an explicit override.
-Keep the order covered by [routing tests](../tests/unit/_view/test_routing.py).
+Keep the order covered by [routing tests](../../tests/unit/_view/test_routing.py).
 `None` from a handler means unhandled, a `Reply` without a message consumes
 an event locally, and `Reply(Emit(None))` delivers a real application message.
 
@@ -880,10 +880,10 @@ loop. Each source awaits a receipt from the consumer before reading ahead.
 The receipt is resolved on dequeue; the synchronous transition, reconciliation
 and draw complete before the source gets another turn. This bounds source
 backlog without dropping individual stream values or blocking input callbacks.
-[Work tests](../tests/unit/test__work.py) exercise a 10,000-value producer,
-key reuse and stale completions. [Driver tests](../tests/integration/application/test_subscriptions.py)
+[Work tests](../../tests/unit/test__work.py) exercise a 10,000-value producer,
+key reuse and stale completions. [Driver tests](../../tests/integration/application/test_subscriptions.py)
 exercise virtual time, exhaustion, failure and cleanup. The
-[system monitor](../examples/pulse/monitor.py) keeps measurements outside `view`
+[system monitor](../../examples/pulse/monitor.py) keeps measurements outside `view`
 and `update`; its OS-specific probes are local to the example.
 
 ### Inline height changes
@@ -936,11 +936,11 @@ and reservation only after the write succeeds. On exit, `keep=True`
 advances by the final used rows; `keep=False` clears the whole reservation.
 This requires neither cursor queries nor synchronized output.
 
-The [growth driver](../tests/integration/terminal/apps/growth_app.py) and
-[tmux tests](../tests/integration/terminal/test_tmux.py) check bottom-of-screen
+The [growth driver](../../tests/integration/terminal/apps/growth_app.py) and
+[tmux tests](../../tests/integration/terminal/test_tmux.py) check bottom-of-screen
 growth, clipped and fixed modes, rapid delivery, wide glyphs, resize,
 final-frame growth and exceptional exits. The
-[screen tests](../tests/unit/_terminal/test_screen.py) check exact relative
+[screen tests](../../tests/unit/_terminal/test_screen.py) check exact relative
 movement, row reuse, invalidation and retry after a failed write.
 
 ### One terminal owner
@@ -976,8 +976,8 @@ bottom margin, then reserve the new region after the burst. A whole-screen
 erase at the top of a primary screen can push its contents into history.
 Never clear scrollback to conceal an old frame.
 
-Use the deterministic [resize application](../tests/integration/terminal/apps/resize_app.py)
-and [emulator tests](../tests/integration/terminal/test_tmux.py) to compare the entire
+Use the deterministic [resize application](../../tests/integration/terminal/apps/resize_app.py)
+and [emulator tests](../../tests/integration/terminal/test_tmux.py) to compare the entire
 visible pane, including empty rows and the shell prefix. Check absolute cursor
 position, alternate-screen state, bottom-right background and teardown.
 Exercise both settled steps and bursts. Start each tmux burst with a
@@ -1051,7 +1051,7 @@ Work in order. Each milestone adds its own tests; later milestones retain them.
 The [v1.0 architecture review](architecture-review.md) records proposals
 and acceptance criteria for the next iteration.
 
-The [contribution checks](../CONTRIBUTING.md#development-checks), positive
+The [contribution checks](../../CONTRIBUTING.md#development-checks), positive
 and negative typing fixtures, and the acceptance matrix are required for
 v0.25. An emulator test cannot establish physical terminal glyph widths.
 Record the platform, terminal, Python version and limitations of manual checks.
