@@ -47,7 +47,17 @@ jobs:
         if: github.event_name == 'pull_request'
         shell: bash
         run: |
-          if [[ ! -f baseline/examples/review/main.py || ! -f baseline/src/tubame/_runtime.py ]]; then
+          if [[ ! -f baseline/src/tubame/_runtime.py ]]; then
+            echo 'Base predates the Review workload. Recorded candidate only.' >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if [[ -f baseline/examples/review/main.py ]]; then
+            # Expose the pre-migration package at the path used by the current harness.
+            mkdir -p "$RUNNER_TEMP/examples/review/src"
+            cp -R baseline/examples/review "$RUNNER_TEMP/examples/review/src/"
+            touch "$RUNNER_TEMP/examples/__init__.py"
+            cp baseline/examples/ui.py "$RUNNER_TEMP/examples/review/src/"
+          elif [[ ! -f baseline/examples/review/src/review/main.py ]]; then
             echo 'Base predates the Review workload. Recorded candidate only.' >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi

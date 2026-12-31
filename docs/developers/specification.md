@@ -444,7 +444,7 @@ can occur multiple times with different proposals; caching must not alter
 results or retain views across sessions. Overlapping viewport probes
 may share pure row projections within a draw. A change in width still
 requires measurement under the new proposal. Live rendering may reuse eligible
-control and passive row measurements across draws. Full-screen sessions
+row and built-in group measurements across draws. Full-screen sessions
 may also reuse pure row projections and fully visible painted cells.
 Clearing these optimizations must preserve
 the viewport size, resolved cells and input behavior. Application code

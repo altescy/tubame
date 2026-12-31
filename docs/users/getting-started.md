@@ -13,9 +13,9 @@ Use a UTF-8 terminal on macOS or Linux. From a checkout with [uv](https://docs.a
 
 ```sh
 uv sync --frozen
-uv run --frozen python -m examples.gallery
-uv run --frozen python -m examples.counter
-uv run --frozen python -m examples.review
+uv run --project examples/gallery --frozen python -m gallery
+uv run --project examples/counter --frozen python -m counter
+uv run --project examples/review --frozen python -m review
 ```
 
 Start with the [Gallery](../../examples/gallery/README.md). Press Down and Enter

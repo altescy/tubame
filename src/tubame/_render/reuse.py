@@ -1,13 +1,13 @@
-"""Bounded reuse of projected, callback-free control rows across two frames."""
+"""Bounded reuse of callback-free rows and passive groups across two frames."""
 
 from collections.abc import Callable
 
 from ..layout import Layers, Proposal, Stack, Tracks
 from ..layout._bounds import Bounds, FrameLayout
 from ..style import Color, Palette, Span, Style
-from .geometry import Box, Element, Group, Text
+from .geometry import Box, Element, Group, Reuse, Spacer, Text
 
-type Key = tuple[tuple[str, ...], Proposal]
+type Key = tuple[tuple[str, ...] | int, Proposal]
 type Entries = dict[Key, tuple[Group, Box]]
 
 # Bound both proposal count and retained input. A very long text row can
@@ -29,7 +29,19 @@ def _budget(node: Element, remaining: int) -> int:
     if remaining <= 0 or not _plain(node.style):
         return -1
     remaining -= 1
+    if type(node) is Spacer:
+        return remaining if type(node.weight) is int else -1
     if isinstance(node, Text):
+        if node.editor is not None or node.caret is not None:
+            return -1
+        if node.target is not None:
+            # Glyph hit areas carry only a path. Dispatch still uses the live routes.
+            for part in node.target:
+                if type(part) is not str:
+                    return -1
+                remaining -= len(part)
+            if remaining < 0:
+                return -1
         for span in node.spans:
             if type(span) is not Span or type(span.text) is not str or not _plain(span.style):
                 return -1
@@ -49,7 +61,7 @@ def _budget(node: Element, remaining: int) -> int:
     if isinstance(layout, FrameLayout) and (type(layout.x) is not Bounds or type(layout.y) is not Bounds):
         return -1
     for child in node.children:
-        if isinstance(child, (Group, Text)) and child.target is not None:
+        if isinstance(child, Group) and (child.ordinal is not None or child.target is not None):
             return -1
         remaining = _budget(child, remaining)
         if remaining < 0:
@@ -88,32 +100,59 @@ class Measurements:
         self.previous = previous
         self.current: Entries = {}
         self.remaining = MAX_UNITS
+        self.slots: dict[int, int] = {}
+
+    def bind(self, root: Element) -> Reuse:
+        """Number static groups before layout so cache hits cannot shift later slots."""
+        self.slots.clear()
+        self._index(root, MAX_ENTRIES)
+        return self.measure
+
+    def _index(self, node: Element, left: int) -> int:
+        left -= 1
+        if not isinstance(node, Group) or node.target is not None or node.ordinal is not None:
+            return left
+        if node.children and type(node.layout) in (Stack, Tracks, Layers, FrameLayout):
+            self.slots.setdefault(id(node), len(self.slots))
+        for child in node.children:
+            if not left:
+                break
+            left = self._index(child, left)
+        return left
 
     def measure(self, node: Group, p: Proposal, compute: Callable[[Group, Proposal], Box]) -> Box:
-        path = node.target
-        if path is None and node.ordinal is not None:
-            # The empty prefix cannot collide with a live control. Equality
-            # of the whole projection is required even for matching ordinals.
-            path = ("", str(node.ordinal))
+        path: tuple[str, ...] | int | None = node.target
+        if path is None:
+            if node.ordinal is None:
+                path = self.slots.get(id(node))
+            else:
+                # The empty prefix cannot collide with a live control.
+                path = ("", str(node.ordinal))
         if (
             path is None
             or type(p) is not Proposal
-            or p.width is None
+            or (p.width is None and not isinstance(path, int))
             or len(self.current) >= MAX_ENTRIES
             or not self.remaining
         ):
             return compute(node, p)
-        if any(type(part) is not str for part in path):
-            return compute(node, p)
-        left = _budget(node, self.remaining - sum(map(len, path)))
+        budget = self.remaining
+        if isinstance(path, tuple):
+            if any(type(part) is not str for part in path):
+                return compute(node, p)
+            budget -= sum(map(len, path))
+        left = _budget(node, budget)
         if left < 0:
             return compute(node, p)
+        cost = self.remaining - left
         key = (path, p)
         prior = self.current.get(key) or self.previous.get(key)
         if prior is not None and (prior[0] is node or prior[0] == node):
             entry = (node, prior[1])
         else:
             entry = (node, compute(node, p))
-        self.remaining = left
-        self.current[key] = entry
+        # A miss may have admitted smaller groups while measuring the parent.
+        if cost <= self.remaining and len(self.current) < MAX_ENTRIES:
+            self.remaining -= cost
+            self.current[key] = entry
         return entry[1]

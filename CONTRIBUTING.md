@@ -14,7 +14,7 @@ together. Include a test that distinguishes the intended behavior.
 
 ## Code conventions
 
-- Target Python 3.13. Keep `project.dependencies` empty. Build and development
+- Target Python 3.13. Keep Tubame's `project.dependencies` empty. Build and development
   tools are separate from runtime dependencies. Do not require an external
   command, C extension outside the standard library or terminal package at runtime.
 - Use `snake_case` for functions and variables and `PascalCase` for types.
@@ -43,19 +43,37 @@ The following checks run against the maintained tree. See the
 [module ownership guide](docs/developers/implementation.md#module-ownership) before
 adding files. Mirror package paths in `tests/unit/` and put cross-module
 framework workflows in `tests/integration/{application,components,rendering,terminal}/`.
-Keep test drivers under `terminal/apps/`. Use `tests/examples/<name>/` for
+Keep test drivers under `terminal/apps/`. Use `examples/<name>/tests/` for
 application-specific behavior including terminal tests, `tests/contracts/`
 for public/type/dependency contracts and `tests/benchmarks/` for benchmark
 tooling. Use [Pilot](docs/users/api.md#test-an-application-without-a-terminal) for
 headless application scenarios. Shared helpers live in `tests/support/`. Mark terminal tests with
 `terminal` and emulator tests with both `terminal` and `tmux`. Use
 `uv run pytest -m "not terminal"` for a fast pass. Run the full suite before
-shipping. Each [example](examples/README.md) needs a README and a
-`python -m examples.<name>` entry point.
+shipping. Each [example](examples/README.md) owns its dependencies, lockfile and tests.
+Use `uv add` inside the example directory and commit its updated `uv.lock`.
+Run `uv run python -m <name>` there. Check each application separately:
 
 ```sh
-uv run --frozen ruff format --check src tests examples benchmarks tools
-uv run --frozen ruff check src tests examples benchmarks tools
+for project in examples/*/pyproject.toml; do
+  (
+    set -e
+    cd "$(dirname "$project")"
+    uv lock --check
+    uv sync --frozen
+    uv run --frozen ruff format --check src tests
+    uv run --frozen ruff check src tests
+    uv run --frozen pyright
+    uv run --frozen pytest -q
+  ) || exit 1
+done
+```
+
+Framework checks:
+
+```sh
+uv run --frozen ruff format --check src tests benchmarks tools
+uv run --frozen ruff check src tests benchmarks tools
 uv run --frozen pyright
 uv run --frozen pyright --verifytypes tubame
 uv lock --check
@@ -64,7 +82,7 @@ uv build
 ```
 
 Set Pyright's `pythonVersion` to `3.13`, `typeCheckingMode` to `strict` and
-`include` to `src`, `tests`, `examples`, `benchmarks` and `tools`. Keep intentionally invalid Python
+`include` to `src`, `tests`, `benchmarks` and `tools`. Keep intentionally invalid Python
 programs in text fixtures and check them separately. Use the same interpreter
 and locked tools in CI. Test the built wheel in a fresh environment with no
 third-party runtime libraries and from outside the checkout.

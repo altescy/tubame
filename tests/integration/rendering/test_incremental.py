@@ -154,6 +154,60 @@ def test_partial_failure_does_not_publish_or_retain_handlers() -> None:
     assert not renderer.previous
 
 
+@pytest.mark.parametrize("mode", [FullScreen(mouse=True), Inline(), Inline(height=6)])
+def test_changed_header_reuses_equal_panel_with_current_style_and_links(
+    mode: FullScreen | Inline, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    from tubame import Spacer
+    from tubame._render import geometry
+    from tubame._render.cells import Line
+
+    wraps: list[str] = []
+    original = geometry.wrap
+
+    def count(spans: tuple[Span, ...], p: Proposal, *, isolated: bool = False) -> tuple[Line, ...]:
+        wraps.extend(s.text for s in spans)
+        return original(spans, p, isolated=isolated)
+
+    def view(n: int) -> View[Never]:
+        link = f"https://example.org/{n // 2}"
+        panel = HStack(Text(Span("日本", link=link)), Spacer(), Text("OK")).frame(height=1)
+        return VStack(Text(str(n)), panel).foreground(Color.green if n else Color.red)
+
+    app = App[int, Never](initial=0, view=view, update=lambda n, _: Done(n))
+    renderer = Renderer()
+    monkeypatch.setattr(geometry, "wrap", count)
+    for n, width, changed in ((0, 20, True), (1, 20, False), (2, 20, True), (3, 12, True), (3, 12, False)):
+        state = app.snapshot(n)
+        wraps.clear()
+        size, frame = renderer.render(state, mode, width, 6)
+        assert ("日本" in wraps) == changed
+        assert frame == state.cells(size, fill=isinstance(mode, FullScreen))
+        assert frame[1][0].link == f"https://example.org/{n // 2}"
+        assert frame[1][0].style.foreground == (Color.green if n else Color.red)
+
+
+def test_reused_button_group_dispatches_current_messages_and_paths() -> None:
+    from tubame import Mouse, MouseButton
+
+    def view(n: int) -> View[int]:
+        label = Pressable("go", Text("Go"), on_press=n, hit_area="glyphs")
+        return HStack(label, Text("!")).scope(str(n // 2))
+
+    app = App[int, int](initial=0, view=view, update=lambda _, n: Done(n))
+    renderer = Renderer()
+    previous = None
+    for n in range(4):
+        state = app.snapshot(n, focus=(str(n // 2), "go"))
+        size, frame = renderer.render(state, FullScreen(mouse=True), 12, 1)
+        assert frame == state.cells(size, fill=True)
+        assert renderer.displayed is not None
+        root = renderer.displayed[2]
+        assert (root is previous) == bool(n % 2)
+        assert renderer.pointer(app, state, Mouse(0, 0, MouseButton.LEFT), size) == Done(n)
+        previous = root
+
+
 def test_style_inheritance_repaints_reused_box_and_flexible_content_changes() -> None:
     renderer = Renderer()
 

@@ -29,7 +29,7 @@ Compute candidate indices at the actual scroll height. Use measured
 slot positions for wrapped rows, and fall back to the complete stack if
 a proposed width or either omitted edge cannot be proved. Keyed controls
 retain their separate path lookup. See [pointer and page tests](../../tests/integration/application/test_scroll.py)
-and the [Review workflow](../../tests/examples/review/test_review.py).
+and the [Review workflow](../../examples/review/tests/test_review.py).
 
 ## Visual design
 
@@ -116,12 +116,19 @@ boundaries once per value. Selection and the moving end of a drag are
 session data. Project selection as styled spans; calculate marker geometry
 from the same isolated parts. Reconcile offsets after controlled updates.
 
+For display, `_render/cells.py` recognizes runs of independent NFC characters
+with known widths, including kana, common ideographs and printable ASCII.
+Check the entire run across style boundaries before skipping segmentation.
+Limit this check to 4,096 code points so long lines can stream into a clipped
+viewport. After general segmentation, reuse normalization and width results
+for up to 128 clusters of at most 16 code points each within one iterator.
+
 [Textual Input](https://github.com/Textualize/textual/blob/main/src/textual/widgets/_input.py)
 keeps a selection and handles paste separately. [Bubbles textinput](https://github.com/charmbracelet/bubbles/blob/master/textinput/textinput.go)
 also consumes paste as a distinct message. Keep terminal framing in the
 decoder, normalization in the editor and effects in the application.
 [Rich Syntax](https://github.com/Textualize/rich/blob/master/rich/syntax.py)
-motivates logical line highlighting. The [draft editor](../../examples/workbench/markdown_editor.py)
+motivates logical line highlighting. The [draft editor](../../examples/workbench/src/workbench/markdown_editor.py)
 passes a code block renderer to Markdown using only public factories.
 
 ## Decisions
@@ -139,10 +146,10 @@ passes a code block renderer to Markdown using only public factories.
 ## Component ownership
 
 The [composition helper](../../src/tubame/_scope.py) pairs one stable owner
-segment with a pure lift. In [Pulse](../../examples/pulse/main.py), the
+segment with a pure lift. In [Pulse](../../examples/pulse/src/pulse/main.py), the
 same names and wrappers previously appeared at eight call sites across
 three pages. Three declarations now cover the views, commands and sources.
-The [dual picker](../../examples/gallery/dual_picker.py) no longer needs its
+The [dual picker](../../examples/gallery/src/gallery/dual_picker.py) no longer needs its
 own overloads. Its mapper closes over the name alone so a retained source
 does not extend an old picker model's lifetime.
 
@@ -298,10 +305,11 @@ composes children with it in `_view/containers.py`. A new key sequence starts in
   negative fixtures in `tests/contracts/typing/`. Check benchmark tooling
   in `tests/benchmarks/`. Neither unit nor framework integration tests
   depend on example applications.
-- Each application has `examples/<name>/__main__.py`, `main.py` and a
-  README with commands and controls. Keep domain logic local and use
-  only public imports. Place its tests in `tests/examples/<name>/`,
-  including workflows driven by an emulator.
+- Each `examples/<name>/` is an independent uv project with a README,
+  `pyproject.toml` and `uv.lock`. Keep `__main__.py` and `main.py` under
+  `src/<name>/` and application tests (including emulator scenarios) under
+  `tests/` in that project. Use only public Tubame APIs and keep application
+  code and test helpers independent of other projects.
 - Keep accepted contracts in `docs/developers/specification.md`, design decisions here
   and developer practice in `CONTRIBUTING.md`.
 
@@ -646,21 +654,32 @@ stay independent.
   its row builders after the measurement tables are cleared.
   Skip unchanged pointer frames with no command. Share immutable unlinked
   ASCII cells across frames for up to 64 resolved styles.
-- Index by scoped target path or passive row ordinal and exact finite-width proposal.
-  Require equal projected groups before reusing a box. Local styles, links,
-  focus indicators, text and layout values participate in equality.
-  Ancestor positions, inherited colors and clipping are applied again.
+- Index control rows by scoped target path or passive row ordinal and
+  exact finite-width proposal. For ordinary groups, visit at most 256
+  projected nodes in declaration order before measurement. Assign local
+  numbers to built-in groups outside control rows and scroll projections.
+  This order is independent of which layout probes hit the cache. Group
+  keys include the exact proposal, including natural width when requested.
+  The number only selects a candidate: require equal projected groups
+  before reusing a box. Local styles, links, focus indicators, text and
+  layout values participate in equality. Ancestor positions, inherited
+  colors and clipping are applied again.
 - Rectangular `Pressable` targets wrap content in a shared unconstrained frame with no growth.
   This has the same placement as zero padding and a comparable value policy.
-  The eligible subtree consists of plain text and built-in stacks, tracks,
-  layers or frames. Reject nested targets, custom policies, adaptive callbacks,
+  The eligible subtree consists of plain text, spacers and built-in stacks,
+  tracks, layers or frames. Glyph hit areas store their paths as part of
+  the text projection; dispatch always uses the current routes. Reject
+  nested control groups, editors, custom policies, adaptive callbacks,
   outlines and scroll projections before comparing. No user handler, route
   table or application model belongs in this cache.
 - Collect only entries used by this draw. Limit each generation to 256
-  path/proposal pairs and 65,536 units counting projected nodes, spans and
+  entries and 65,536 units counting projected nodes, spans and
   characters in paths, text and destinations. This bounds inputs rather
   than predicting allocator bytes. Two generations may coexist while drawing.
-  Dense changes still pay eligibility and comparison costs.
+  Only admit a newly measured parent if it still fits after its children
+  have consumed their share. Dense changes still pay eligibility and
+  comparison costs. Compare `fresh.subtree` and `session.subtree` for an
+  isolated header change over independently constructed equal panels.
 - `State.cells`, `State.lines` and pointer probes continue to work without
   a session cache. [Equivalence tests](../../tests/integration/rendering/test_incremental.py)
   check warm and cleared sessions against those independent snapshots.
@@ -759,7 +778,7 @@ survive the operation.
 
 The [content tests](../../tests/integration/components/test_content.py) cover URL validation,
 clipping, wrapping, monochrome fallback and output boundaries. The
-[log watcher](../../examples/pulse/log_watch.py) combines a bounded model, a cancellable
+[log watcher](../../examples/pulse/src/pulse/log_watch.py) combines a bounded model, a cancellable
 stream and pure content views in both display modes.
 
 ### Component boundaries
@@ -781,7 +800,7 @@ when the entire screen has no focus. Reuse focus groups, binding precedence
 and stack layout. `Field` composes public views; feedback has no interaction
 state. [Form tests](../../tests/integration/components/test_forms.py) cover
 nested forms, disabled children, modal isolation and message types.
-[The route example](../../examples/gallery/trip.py) keeps cross-field checks
+[The route example](../../examples/gallery/src/gallery/trip.py) keeps cross-field checks
 in one pure function shared by the update and view.
 
 Use `_widgets/forms.py` and `_widgets/choice.py` for controlled values,
@@ -791,7 +810,7 @@ Keep modal surfaces in `_widgets/dialogs.py`. The architecture test checks
 imports from sibling packages against the public exports. The custom card
 in [component tests](../../tests/integration/components/test_components.py) exercises
 focus, adaptive content, padding, scope, mapping and mouse activation
-without renderer access. The [CSV viewer](../../examples/workbench/csv_viewer.py)
+without renderer access. The [CSV viewer](../../examples/workbench/src/workbench/csv_viewer.py)
 exercises keyed rows, sorting and modal restoration in both terminal modes.
 
 ### Rendering boundaries
@@ -917,7 +936,7 @@ backlog without dropping individual stream values or blocking input callbacks.
 [Work tests](../../tests/unit/test__work.py) exercise a 10,000-value producer,
 key reuse and stale completions. [Driver tests](../../tests/integration/application/test_subscriptions.py)
 exercise virtual time, exhaustion, failure and cleanup. The
-[system monitor](../../examples/pulse/monitor.py) keeps measurements outside `view`
+[system monitor](../../examples/pulse/src/pulse/monitor.py) keeps measurements outside `view`
 and `update`; its OS-specific probes are local to the example.
 
 ### Inline height changes

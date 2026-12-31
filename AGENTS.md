@@ -11,7 +11,7 @@
   and task execution outside application updates, views and layout functions.
 - Mirror source paths in `tests/unit/` as `test_<stem>.py`. Group framework
   workflows by subsystem under `tests/integration/`. Put application tests
-  in `tests/examples/<name>/`, including terminal scenarios. Mark terminal
+  in `examples/<name>/tests/`, including terminal scenarios. Mark terminal
   tests with `terminal` and tmux tests additionally with `tmux`. Share helpers
   in `tests/support/`. Keep contracts under `tests/contracts/` and benchmark
   tooling tests under `tests/benchmarks/`. Use only the public API in

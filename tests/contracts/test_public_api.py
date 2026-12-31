@@ -22,7 +22,7 @@ def test_facade_exports_and_examples() -> None:
         for name in exports.intersection(group.__all__):
             assert getattr(group, name) is getattr(tubame, name)
     examples = Path(__file__).resolve().parents[2] / "examples"
-    sources = [path for path in examples.rglob("*.py") if not path.name.startswith("._")]
+    sources = [path for path in examples.glob("*/src/**/*.py") if not path.name.startswith("._")]
     assert sources, "example sources are required"
     for path in sources:
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):

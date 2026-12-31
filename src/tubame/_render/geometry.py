@@ -667,7 +667,7 @@ def solve(root: Element, proposal: Proposal, *, reuse: Reuse | None = None, fit_
             return scroll(key, node, p)
         if isinstance(node, Spacer):
             return Box(Plan(Size(0, 0), ()))
-        if reuse is not None and (node.target is not None or node.ordinal is not None):
+        if reuse is not None:
             return reuse(node, p, group)
         return group(node, p)
 

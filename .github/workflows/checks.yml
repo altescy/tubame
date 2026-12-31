@@ -31,10 +31,23 @@ jobs:
           fi
       - name: Check the maintained tree
         run: |
-          uv run --frozen ruff format --check src tests examples benchmarks tools
-          uv run --frozen ruff check src tests examples benchmarks tools
+          uv run --frozen ruff format --check src tests benchmarks tools
+          uv run --frozen ruff check src tests benchmarks tools
           uv run --frozen pyright
           uv run --frozen pytest -q -rs
+      - name: Check each example in its own environment
+        run: |
+          for project in examples/*/pyproject.toml; do
+            (
+              cd "$(dirname "$project")"
+              uv lock --check
+              uv sync --frozen
+              uv run --frozen ruff format --check src tests
+              uv run --frozen ruff check src tests
+              uv run --frozen pyright
+              uv run --frozen pytest -q -rs
+            )
+          done
       - name: Check the installed wheel outside the checkout
         run: |
           work=$(mktemp -d)
@@ -44,7 +57,10 @@ jobs:
           uv venv "$work/env"
           uv pip install --no-deps --python "$work/env/bin/python" "$work"/dist/*.whl
           "$work/env/bin/python" "$work/tutorial/check_counter.py"
-          cp -R examples "$work/"
+          mkdir "$work/examples"
+          for app in counter gallery pulse review workbench; do
+            cp -R "examples/$app/src/$app" "$work/examples/"
+          done
           awk '/^```python$/ {code=1; next} /^```$/ {code=0; next} code' docs/users/api.md > "$work/guide.py"
           test -s "$work/guide.py"
           cat >> "$work/guide.py" <<'PY'

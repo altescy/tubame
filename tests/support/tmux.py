@@ -23,8 +23,7 @@ class Emulator:
         return subprocess.check_output(["tmux", "-L", self.socket, "-f", os.devnull, *args], text=True, timeout=5)
 
     def launch(self, script: str, *args: str, output: Path | None = None, height: int = 6) -> None:
-        target = ["-m", script] if script.startswith("examples.") else [str(ROOT / script)]
-        command = shlex.join([sys.executable, *target, *args])
+        command = shlex.join([sys.executable, str(ROOT / script), *args])
         if output is not None:
             command += " > " + shlex.quote(str(output))
         # Keep the harness alive when the child receives Ctrl+C.

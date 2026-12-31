@@ -8,9 +8,9 @@ from dataclasses import dataclass
 from pathlib import Path
 from time import perf_counter_ns as clock
 
-from examples.review.git import Hunk, Snapshot
-from examples.review.main import application
-from examples.review.model import Marks
+from examples.review.src.review.git import Hunk, Snapshot
+from examples.review.src.review.main import application
+from examples.review.src.review.model import Marks
 from tubame import (
     App,
     ColorDepth,

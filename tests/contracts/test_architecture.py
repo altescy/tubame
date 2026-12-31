@@ -81,10 +81,13 @@ def test_example_boundaries() -> None:
                     assert (node.module or "").split(".")[0] != "examples", path
                 elif isinstance(node, ast.Import):
                     assert all(alias.name.split(".")[0] != "examples" for alias in node.names), path
-    packages = {p.parent.name for p in (root / "examples").glob("*/__main__.py")}
-    assert packages == {"counter", "gallery", "workbench", "pulse", "review"}
-    for package in packages:
+    projects = {p.parent.name for p in (root / "examples").glob("*/pyproject.toml")}
+    assert {"counter", "gallery", "workbench", "pulse", "review"} <= projects
+    for package in projects:
         folder = root / "examples" / package
-        assert (folder / "main.py").is_file()
-        assert "python -m examples." + package in (folder / "README.md").read_text()
-        assert any((root / "tests" / "examples" / package).glob("test_*.py"))
+        source = folder / "src" / package
+        assert (source / "__main__.py").is_file()
+        assert (source / "main.py").is_file()
+        assert (folder / "uv.lock").is_file()
+        assert "python -m " + package in (folder / "README.md").read_text()
+        assert any((folder / "tests").glob("test_*.py"))

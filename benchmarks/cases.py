@@ -16,6 +16,7 @@ from tubame import (
     Frame,
     FullScreen,
     Grid,
+    HStack,
     Key,
     ListView,
     LogView,
@@ -48,16 +49,17 @@ from .panes import panes
 
 type Operation = Callable[[], object]
 
-UPDATES = ("cold", "same", "edit", "scroll", "resize", "dense", "rebuild")
+UPDATES = ("cold", "same", "edit", "scroll", "resize", "dense", "rebuild", "subtree")
 
 CASES = {
     **{
-        f"{path}.{scenario}": f"Two table draws ({scenario}, {path})"
+        f"{path}.{scenario}": f"Two {'panel' if scenario == 'subtree' else 'table'} draws ({scenario}, {path})"
         for path in ("fresh", "session")
         for scenario in UPDATES
     },
     "wrap.ascii": "Wrap ASCII text occupying one viewport",
     "wrap.unicode": "Wrap mixed CJK, combining marks and ASCII",
+    "wrap.japanese": "Wrap Japanese status messages with numbered ASCII paths",
     "layout.grid": "Solve a pre-projected responsive grid",
     "render.grid": "Project, measure and paint the same grid",
     "render.styled": "Paint styled Unicode text and links into a full frame",
@@ -218,6 +220,16 @@ def _updates(config: Config, scenario: str, cached: bool) -> Operation:
     renderer = Renderer()
 
     def build(changed: bool) -> State[int, int]:
+        if scenario == "subtree":
+            # Independent projections must match by value, even on a cache hit.
+            panel = VStack(
+                *(
+                    HStack(Text(f"{i:03}"), Text(f"変更 {i}: hello world").expand(), gap=1)
+                    for i in range(min(config.items, config.height - 1))
+                )
+            )
+            return _state(VStack(Text("Busy" if changed else "Ready"), panel))
+
         def name(i: int) -> View[Never]:
             if changed and (scenario == "dense" or scenario in ("edit", "rebuild") and i == max(0, last - 1)):
                 return Text(f"New {i:06d}")
@@ -260,6 +272,14 @@ def prepare(name: str, config: Config) -> Operation:
     if name.startswith(("fresh.", "session.")):
         path, scenario = name.split(".")
         return _updates(config, scenario, path == "session")
+    if name == "wrap.japanese":
+        # Distinct file names interleave narrow ASCII and wide Japanese characters.
+        paths = "".join(
+            f"src/設定{i:04}.py: ファイルを更新しました。 " for i in range(max(1, size.width * size.height // 42))
+        )
+        spans = (Span(paths),)
+        proposal = Proposal(size.width)
+        return lambda: wrap(spans, proposal)
     if name.startswith("wrap."):
         chunk = "abcd" if name == "wrap.ascii" else "日e\u0301x"
         spans = (Span(chunk * (size.width * size.height // 4)),)

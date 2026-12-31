@@ -72,7 +72,7 @@ without opening a terminal.
 From a checkout with [uv](https://docs.astral.sh/uv/):
 
 ```sh
-uv run --frozen python -m examples.gallery
+uv run --project examples/gallery --frozen python -m gallery
 ```
 
 Press Down and Enter to see two panels update together. Ctrl+G shows

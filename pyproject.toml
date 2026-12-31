@@ -28,7 +28,7 @@ dev = [
 [tool.pyright]
 pythonVersion = "3.13"
 typeCheckingMode = "strict"
-include = ["src", "tests", "examples", "benchmarks", "tools"]
+include = ["src", "tests", "benchmarks", "tools"]
 venvPath = "."
 venv = ".venv"
 

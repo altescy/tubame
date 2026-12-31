@@ -4,14 +4,14 @@
 independent copies of an asynchronous component can be composed safely and
 focus can be restored through stacked dialogs.** This review records the v0.9 baseline.
 The [current specification](specification.md) now includes scoped work
-and the [dual picker](../../examples/gallery/dual_picker.py) exercises it.
+and the [dual picker](../../examples/gallery/src/gallery/dual_picker.py) exercises it.
 The [focus guide](../users/api.md#focus-and-editing) describes the v0.11 decisions:
 a synchronous command carries one-shot intent, and sessions keep modal
 history. The observations below describe the original baseline.
 
 ## What a component needs
 
-Use the [counter](../../examples/counter/main.py) as the lower bound on ceremony.
+Use the [counter](../../examples/counter/src/counter/main.py) as the lower bound on ceremony.
 It needs a model, a view, an update function and a way to finish. Keep
 `App(initial=..., view=..., update=...)`, `none()` and `Done(model)`.
 Adding a component base class, a store or a registration step would affect
@@ -123,7 +123,7 @@ for tests. Reset the editing cursor on a change of target as today.
 
 ### 3. Retain typed functions as the component boundary
 
-The [Checklist](../../examples/gallery/checklist.py) shows that a view alone can be
+The [Checklist](../../examples/gallery/src/gallery/checklist.py) shows that a view alone can be
 reused. The picker needs local update as well. A child update can return
 `tuple[Child, Command[ChildMsg]]`; the parent replaces its child and lifts
 the command. Reserve `Done` for session exit. Model a pane close as a typed

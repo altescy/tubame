@@ -3,8 +3,8 @@
 ## Components
 
 Use [Form and Field](api.md#validate-and-submit-a-form) for grouped
-input, hints and validation errors. Try the [route form](../../examples/gallery/trip.py)
-with `uv run python -m examples.gallery.trip`.
+input, hints and validation errors. Try the [route form](../../examples/gallery/src/gallery/trip.py)
+with `uv run --project examples/gallery --frozen python -m gallery.trip`.
 
 Use `Checkbox`, `Switch`, `RadioGroup`, `Select`, `Tabs` and `TextArea`
 for controlled input. `ListView`, `Table` and `Tree` preserve focus by key.

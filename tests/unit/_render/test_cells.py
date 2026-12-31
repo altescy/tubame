@@ -1,6 +1,7 @@
 from tubame import Span, Style
-from tubame._render.cells import glyphs
+from tubame._render.cells import SIMPLE, cluster_glyph, glyphs
 from tubame._render.cells import wrap as wrap_spans
+from tubame._render.grapheme import boundaries
 from tubame.layout import Proposal
 
 
@@ -68,3 +69,21 @@ def test_mixed_ascii_preserves_cluster_boundaries_and_span_ownership() -> None:
 def test_emoji_presentation_uses_two_cells() -> None:
     assert list(glyphs("☀️")) == [("☀️", 2)]
     assert wrap("☀️x", Proposal(2)) == ("☀️", "x")
+
+
+def test_simple_ranges_match_unicode_segmentation_and_width() -> None:
+    text = "".join(ch for ch in map(chr, range(0x10000)) if SIMPLE.fullmatch(ch))
+    for start in range(0, len(text), 1024):
+        run = text[start : start + 1024]
+        assert list(boundaries(run)) == list(range(len(run) + 1))
+        assert list(glyphs(run)) == [cluster_glyph(ch) for ch in run]
+
+
+def test_marks_at_style_and_length_boundaries_stay_with_the_base() -> None:
+    ink = Style(bold=True)
+    for length in (16, 4095, 4096, 4097):
+        spans = (Span("日" * length + "か", ink), Span("\u3099A1\ufe0f\u20e3"))
+        (row,) = wrap_spans(spans, Proposal())
+        assert row[-3].text == "が" and row[-3].style == ink
+        assert row[-2].text == "A" and row[-2].style == Style()
+        assert row[-1].text == "1️⃣" and row[-1].width == 2

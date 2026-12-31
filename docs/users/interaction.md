@@ -34,7 +34,7 @@ wrapped arrow movement and primary-click placement. See the
 ## Editing and rich content
 
 Try the [Markdown editor](../../examples/workbench/README.md) with
-`uv run --frozen python -m examples.workbench examples/workbench/brief.md`. Select with
+`uv run --project examples/workbench --frozen python -m workbench examples/workbench/src/workbench/brief.md`. Select with
 Shift+arrows or a primary drag. Ctrl+A selects all. Paste a Markdown
 snippet to replace the selection in one update. The preview includes
 task lists and numbered, highlighted code blocks.
@@ -78,10 +78,10 @@ earlier search and `cancel("search")` stops it. See the
 
 ## Component ownership
 
-Define a child's name and message conversion once. For example, [Pulse](../../examples/pulse/main.py)
+Define a child's name and message conversion once. For example, [Pulse](../../examples/pulse/src/pulse/main.py)
 uses `HOST = Scope("host", Host)` to wrap its child view, commands and
 subscriptions. When removing a child, return `HOST.cancel_jobs()` and
-omit its subscriptions. Try the [dual picker](../../examples/gallery/dual_picker.py)
+omit its subscriptions. Try the [dual picker](../../examples/gallery/src/gallery/dual_picker.py)
 or read the [composition guide](api.md#reuse-a-child-with-asynchronous-work).
 Custom executors now receive `(path, key, factory)` in `Command.visit`.
 

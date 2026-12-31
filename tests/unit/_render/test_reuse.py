@@ -76,6 +76,24 @@ def test_reject_text_subclasses_before_equality() -> None:
     assert not passes.current
 
 
+def test_passive_group_budget_counts_nested_misses_and_bounds_indexing() -> None:
+    from tubame import HStack, VStack
+
+    passes = Measurements({})
+    panel = HStack(Text("x" * (MAX_UNITS // 2)), Text("y"))
+    tree = project(VStack(panel, Text("z")), None)
+    geo.solve(tree.root, Proposal(20, 2), reuse=passes.bind(tree.root))
+    assert passes.current
+    assert 0 <= passes.remaining < MAX_UNITS // 2
+    assert all(node is not tree.root for node, _ in passes.current.values())
+
+    many = project(VStack(*(Text(str(i)).expand() for i in range(MAX_ENTRIES + 1))), None)
+    bounded = Measurements({})
+    geo.solve(many.root, Proposal(20), reuse=bounded.bind(many.root))
+    assert len(bounded.slots) <= MAX_ENTRIES
+    assert len(bounded.current) <= MAX_ENTRIES
+
+
 def test_subclassed_frame_bounds_are_opaque() -> None:
     class Offset(Bounds):
         def offer(self, limit: int | None) -> int | None:

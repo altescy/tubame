@@ -407,10 +407,11 @@ def _measure_inline(
 
 
 def inline_frame[S, M](
-    state: State[S, M], mode: Inline, columns: int, rows: int, *, theme: Theme, reuse: geometry.Reuse | None = None
+    state: State[S, M], mode: Inline, columns: int, rows: int, *, theme: Theme, measurements: Measurements | None = None
 ) -> tuple[Size, Frame]:
     """Reuse the natural layout when rendering an automatically sized inline frame."""
     tree = _project(state)
+    reuse = measurements.bind(tree.root) if measurements is not None else None
     size, measured = _measure_inline(tree, mode, columns - 1, rows, reuse=reuse)
     return size, paint.snapshot(tree, size, theme, measured=measured, reuse=reuse)
 
@@ -466,7 +467,7 @@ class Renderer:
         displayed = None
         if isinstance(mode, Inline) and mode.height is None:
             size, frame = inline_frame(
-                state, mode, columns, rows, theme=_session(state).theme, reuse=measurements.measure
+                state, mode, columns, rows, theme=_session(state).theme, measurements=measurements
             )
         else:
             size = state.size(mode, columns, rows)
@@ -475,7 +476,7 @@ class Renderer:
                     self.rows if self.palette and self.palette[0] == _session(state).theme else {}
                 )
             tree = _project(state, projections)
-            box = paint.layout(tree, size, reuse=measurements.measure)
+            box = paint.layout(tree, size, reuse=measurements.bind(tree.root))
             if isinstance(mode, FullScreen) and measurements.current:
                 palette = (_session(state).theme, Style(background=tree.root.style.background))
                 cache = paint.RowPaint(

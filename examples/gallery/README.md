@@ -1,8 +1,10 @@
 # Gallery
 
+Run these commands from `examples/gallery/`. Use `uv run pytest` to run the tests.
+
 ```sh
-uv run python -m examples.gallery
-uv run python -m examples.gallery --inline
+uv run python -m gallery
+uv run python -m gallery --inline
 ```
 
 Explore eleven questions through a single trip. Each page pairs a small
@@ -44,7 +46,7 @@ Tab and Shift+Tab move focus. Click controls in full screen. Escape exits.
 
 On **Buttons**, compare Book trip with the quieter Details action.
 Tab skips Sold out. The badge demonstrates a custom pressable.
-Run `NO_COLOR=1 uv run python -m examples.gallery` to see the same actions
+Run `NO_COLOR=1 uv run python -m gallery` to see the same actions
 with text delimiters. Their positions and clickable areas stay the same.
 
 Next, try **Preferences**. Change the first stop, travel mode or email alerts.
@@ -57,18 +59,23 @@ time from a schedule of 1,000.
 
 **Workflows** offers four independent sessions:
 
-- [Checklist](checklist.py): Space checks a task, Right expands details, `r` reverses the order.
-- [Note](note.py): type a draft, review it and try clearing it. Escape backs out one dialog.
-- [Dual picker](dual_picker.py): type a query, Tab between panes, Ctrl+R to reorder them,
+- [Checklist](src/gallery/checklist.py): Space checks a task, Right expands details, `r` reverses the order.
+- [Note](src/gallery/note.py): type a draft, review it and try clearing it. Escape backs out one dialog.
+- [Dual picker](src/gallery/dual_picker.py): type a query, Tab between panes, Ctrl+R to reorder them,
   Ctrl+T to remove or restore Origin. Each pane uses its name as a stable
   `Scope` for input, background searches and the progress timer.
-- [Route](trip.py): submit an empty form, then enter the same city twice.
+- [Route](src/gallery/trip.py): submit an empty form, then enter the same city twice.
   Correct the arrival city and press Enter to see the route in the result line.
-  Run `uv run python -m examples.gallery.trip` directly for inline mode
+  Run `uv run python -m gallery.trip` directly for inline mode
   or add `--full` for mouse support.
 
-Exit a workflow to return to the same page. The [shell](main.py) loads
-the source of the [exhibits](pages.py) before the first draw. The source
+Exit a workflow to return to the same page. The [shell](src/gallery/main.py) loads
+the source of the [exhibits](src/gallery/pages.py) before the first draw. The source
 panel shows the actual function; imports and the shared model live in the
-same file. The [guide](guide.py) pairs each function with its explanation,
-experiment and focus target. All sample data and changes are in memory.
+same file. The [guide](src/gallery/guide.py) pairs each function with its explanation,
+experiment and focus target.
+
+In `main.py`, `update` handles navigation, focus and launching workflows.
+`update_sample` changes the in-memory trip shared by the exhibits. Follow
+[the draft tests](tests/test_pages.py) to see how edits made on one page
+interact with pending changes on another.

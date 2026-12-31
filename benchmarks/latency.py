@@ -6,7 +6,7 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TypedDict
 
-from examples.review import main as review_main
+from examples.review.src.review import main as review_main
 
 from .cases import Config
 from .measure import allocations, fingerprint, metadata

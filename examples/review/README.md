@@ -1,16 +1,18 @@
 # Review
 
+Run these commands from `examples/review/`. Use `uv run pytest` to run the tests.
+
 Work through the changes in a local Git repository before committing.
 Each item is a unified diff hunk, a metadata change or a new file.
 Review never stages, discards or commits changes.
 
 ```sh
-uv run python -m examples.review
-uv run python -m examples.review --staged --theme dark
-uv run python -m examples.review /path/to/checkout --no-save
+uv run python -m review
+uv run python -m review --staged --theme dark
+uv run python -m review /path/to/checkout --no-save
 ```
 
-Run from the Tubame checkout with Git on `PATH`. The optional directory
+Git must be on `PATH`. The optional directory
 can be anywhere inside the worktree you want to review. Use a trusted
 repository: Git reads local configuration and attributes. Start at 100×24
 for a file list alongside the patch. Below 88 columns use `/` to jump.
@@ -49,6 +51,8 @@ for a file list alongside the patch. Below 88 columns use `/` to jump.
 Normal exit saves only fingerprints and marks to `$XDG_STATE_HOME/tubame-review/`
 (default `~/.local/state/tubame-review/`), separately per worktree and
 review mode. `--no-save` ignores saved progress and leaves it untouched.
+Each fingerprint can have only one decision. Review rejects malformed or
+repeated entries without overwriting the saved file.
 Use one session per worktree and mode; the last writer wins.
 
 Renames appear as deletion and addition. Binary entries show metadata.
@@ -60,11 +64,11 @@ inspect binary content, very long lines or exact whitespace.
 
 ## Implementation
 
-[main.py](main.py) handles startup and exit. [git.py](git.py) builds the
-immutable snapshot and [session.py](session.py) persists decisions.
-[model.py](model.py) handles messages, including a background refresh
-whose failure preserves the previous snapshot. [view.py](view.py) uses
-a custom layout, a keyed file list and a passive `LazyVStack` for the patch. [Tests](../../tests/examples/review/)
+[main.py](src/review/main.py) handles startup and exit. [git.py](src/review/git.py) builds the
+immutable snapshot and [session.py](src/review/session.py) persists decisions.
+[model.py](src/review/model.py) uses `attempt` to turn a background Git refresh
+into a `Snapshot` or `Failed` message. A failure preserves the previous snapshot. [view.py](src/review/view.py) uses
+a custom layout, a keyed file list and a passive `LazyVStack` for the patch. [Tests](tests/)
 build a temporary repository and exercise the workflow in tmux.
 
 Review uses the dark theme by default. Use `--theme light` or `--theme terminal` to change it.

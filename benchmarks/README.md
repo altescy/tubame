@@ -162,7 +162,7 @@ uv run --frozen python -m benchmarks run diff.equal diff.sparse diff.dense --wid
 
 | Cases | One operation |
 | --- | --- |
-| `wrap.*` | Wrap a screen-sized string of ASCII or mixed-width Unicode. |
+| `wrap.*` | Wrap ASCII, Japanese status messages with numbered paths, or mixed-width text with combining marks. |
 | `layout.grid`, `render.grid` | Solve a projected grid, or take a full snapshot from a prepared state. |
 | `render.styled` | Snapshot styled Unicode runs with links. |
 | `content.*` | Parse or highlight `items` snippets, construct the view and snapshot it. |
@@ -173,7 +173,7 @@ uv run --frozen python -m benchmarks run diff.equal diff.sparse diff.dense --wid
 | `render.list`, `render.table`, `render.tree`, `render.log` | Snapshot a prepared collection of `items` records with focus or scroll at the end. |
 | `input.hit`, `input.tab` | Hit-test the list or route one Tab starting at the last item. |
 | `input.decode` | Decode `items` groups of three events from a single byte buffer. |
-| `fresh.*`, `session.*` | Draw a pair of table frames with independent snapshots or the live renderer. |
+| `fresh.*`, `session.*` | Draw a pair of frames with independent snapshots or the live renderer. |
 | `events.*` | Start an event loop, deliver `items` stream messages through the driver and shut down. The render variant takes snapshots on draw. |
 
 These microbenchmarks isolate framework work. Terminal transport, emulator painting
@@ -193,7 +193,8 @@ One operation draws **two frames**, switching to a variant and back to the
 original. Divide median and MAD by two for average time per frame. Peak
 allocation covers the pair; do not divide it. `fresh.*` uses independent
 filled `State.cells` snapshots. `session.*` uses the internal live renderer
-without terminal I/O. Both use the same 3-column table, focused at the end.
+without terminal I/O. Both use the same 3-column table, focused at the end,
+except for the `subtree` workload.
 
 - `cold`: start a new renderer for each session draw.
 - `same`: alternate independently built but visually equal tables.
@@ -202,6 +203,9 @@ without terminal I/O. Both use the same 3-column table, focused at the end.
 - `scroll`: move the focus up one row and back.
 - `resize`: narrow the width by eight columns (minimum one) and restore it.
 - `dense`: replace all labels and restore them.
+- `subtree`: change a one-line header above a panel of up to `height - 1`
+  rows. Both states are built independently before timing. The labels, wide
+  characters, spacing and expansion in the panel are identical.
 
 Use multiple records and enough width to see the labels. Warm memory
 measurements exclude any boxes already retained at the start of tracing.

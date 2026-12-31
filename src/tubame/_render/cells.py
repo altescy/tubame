@@ -1,5 +1,6 @@
 """One normalization and cell-width policy for text, controls and frame titles."""
 
+import re
 import unicodedata as ud
 from collections.abc import Iterator
 from dataclasses import dataclass, replace
@@ -28,17 +29,44 @@ _DEFAULT = Span("").style
 _ASCII = {chr(i): Glyph(chr(i), 1, _DEFAULT) for i in range(32, 127)}
 
 
+# In a string made entirely of these characters, every code point is a
+# complete NFC grapheme. Characters below U+3000 are narrow; the rest are wide.
+# Exclude controls, combining kana marks, variation selectors and Jamo.
+SIMPLE = re.compile(
+    r"[ -~\u00a0-\u00ac\u00ae-\u00ff\u2500-\u259f"
+    r"\u3000-\u3029\u3030-\u303e\u3041-\u3096\u309b-\u30ff"
+    r"\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7a3\uff01-\uff60]+"
+)
+
+
+def _simple(text: str) -> bool:
+    # A clipped view may consume only a few glyphs of a very long line.
+    return len(text) <= 4096 and SIMPLE.fullmatch(text) is not None
+
+
 def glyphs(s: str) -> Iterator[tuple[str, Literal[0, 1, 2]]]:
     """Render a cluster atomically; never pass terminal controls through."""
     if s.isascii():
         for ch in s:
             yield ch if " " <= ch <= "~" else "?", 1
         return
+    if _simple(s):
+        for ch in s:
+            yield ch, 1 if ch < "\u3000" else 2
+        return
+    # Reuse normalization only after segmentation, and only within this input.
+    recent: dict[str, tuple[str, Literal[0, 1, 2]]] = {}
     for start, end in pairwise(boundaries(s)):
         if end == start + 1 and " " <= s[start] <= "~":
             yield s[start], 1
         else:
-            yield cluster_glyph(s[start:end])
+            source = s[start:end]
+            glyph = recent.get(source)
+            if glyph is None:
+                glyph = cluster_glyph(source)
+                if len(recent) < 128 and len(source) <= 16:
+                    recent[source] = glyph
+            yield glyph
 
 
 def cluster_glyph(source: str) -> tuple[str, Literal[0, 1, 2]]:
@@ -67,6 +95,9 @@ def _aligned(spans: tuple[Span, ...]) -> Iterator[Span]:
         yield from spans
         return
     text = "".join(span.text for span in spans)
+    if _simple(text):
+        yield from spans
+        return
     stops = boundaries(text)
     start = end = boundary = 0
     for span in spans:
