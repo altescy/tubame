@@ -56,7 +56,9 @@ jobs:
           uv run --frozen python tools/check_dist.py "$work/dist"
           uv venv "$work/env"
           uv pip install --no-deps --python "$work/env/bin/python" "$work"/dist/*.whl
-          "$work/env/bin/python" "$work/tutorial/check_counter.py"
+          for guide in tutorial getting_started readme; do
+            "$work/env/bin/python" "$work/$guide/check_counter.py"
+          done
           mkdir "$work/examples"
           for app in counter gallery pulse; do
             cp -R "examples/$app/src/$app" "$work/examples/"
@@ -106,7 +108,7 @@ jobs:
           root = Path("examples/pulse")
           assert pulse(root, Path("examples/pulse/sample.log.txt")).start().cells(core.Size(80,24))
           PY
-          echo '{"typeCheckingMode":"strict","include":["guide.py","examples","tutorial"]}' > pyrightconfig.json
+          echo '{"typeCheckingMode":"strict","include":["guide.py","examples","tutorial","getting_started","readme"]}' > pyrightconfig.json
           "$GITHUB_WORKSPACE/.venv/bin/pyright" --pythonpath "$work/env/bin/python" -p .
           PATH="$work/env/bin:$PATH" "$GITHUB_WORKSPACE/.venv/bin/pyright" --pythonpath "$work/env/bin/python" --verifytypes tubame --outputjson > api.json
           env/bin/python - <<'PY'

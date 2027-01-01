@@ -4,13 +4,12 @@ import asyncio
 import subprocess
 from pathlib import Path
 
-import pytest
 from tubame.core import Done, KeyCode, Mouse, MouseButton, Size, Theme
 
 from gitstage.main import application, load
 from gitstage.messages import Loaded, PreviewFailed, Shown
 from gitstage.repository import cli, queries, records
-from tests.conftest import run
+from tests.conftest import push_peer_change, run
 from tests.support import open_screen
 
 
@@ -482,10 +481,7 @@ def test_commit_needs_staged_changes(repo: Path) -> None:
     assert screen.state.model.sheet is None
 
 
-def test_push_fetch_and_pull(repo: Path, tmp_path_factory: pytest.TempPathFactory) -> None:
-    bare = tmp_path_factory.mktemp("bare") / "remote.git"
-    run(repo, "init", "-q", "--bare", str(bare))
-    run(repo, "remote", "add", "origin", str(bare))
+def test_push_fetch_and_pull(repo: Path, origin: Path) -> None:
     screen = open_screen(repo)
     screen.press("P")
     asyncio.run(screen.run_job(key="mutate"))
@@ -494,14 +490,7 @@ def test_push_fetch_and_pull(repo: Path, tmp_path_factory: pytest.TempPathFactor
     assert model.status == "Pushed main to a new upstream"
     assert model.snapshot.upstream == "origin/main"
 
-    peer = tmp_path_factory.mktemp("peer") / "work"
-    run(peer.parent, "clone", "-q", str(bare), "work")
-    run(peer, "config", "user.email", "peer@example.com")
-    run(peer, "config", "user.name", "Peer")
-    (peer / "peer.txt").write_text("peer\n")
-    run(peer, "add", ".")
-    run(peer, "commit", "-q", "-m", "peer work")
-    run(peer, "push", "-q")
+    push_peer_change(origin)
 
     screen.press("f")
     asyncio.run(screen.run_job(key="mutate"))

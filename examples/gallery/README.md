@@ -61,7 +61,8 @@ On **Workflows**, Ctrl+G shows the source of the Core-only task editor.
 Ctrl+G again returns to four independent sessions:
 
 - [Checklist](src/gallery/checklist.py): press `a` to add a task, Enter to save, Space to check it and
-  `r` to reverse the order. Right expands notes. This workflow imports only Core.
+  `r` to reverse the order. Right expands notes. Escape in the editor returns
+  to the previous task; saving focuses the new one. This workflow imports only Core.
   Compare its `EditableText`, `Pressable` and `Group` with Route's standard controls.
 - [Note](src/gallery/note.py): type a draft, review it and try clearing it. Escape backs out one dialog.
 - [Dual picker](src/gallery/dual_picker.py): type a query, Tab between panes, Ctrl+R to reorder them,

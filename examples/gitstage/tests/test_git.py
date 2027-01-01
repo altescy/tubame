@@ -6,7 +6,7 @@ from pathlib import Path
 import pytest
 
 from gitstage.repository import operations, previews, queries, records, working_tree
-from tests.conftest import run
+from tests.conftest import push_peer_change, run
 
 
 def test_snapshot_sections(repo: Path) -> None:
@@ -39,10 +39,8 @@ def test_branches_and_log(repo: Path) -> None:
     assert "+original" in patch.lines
 
 
+@pytest.mark.usefixtures("origin")
 def test_branch_upstream_counts(repo: Path) -> None:
-    bare = repo / "remote.git"
-    run(repo, "init", "-q", "--bare", str(bare))
-    run(repo, "remote", "add", "origin", str(bare))
     run(repo, "push", "-q", "-u", "origin", "main")
     (repo / "hello.txt").write_text("pushed\n")
     run(repo, "add", ".")
@@ -184,25 +182,15 @@ def test_push_stash(repo: Path) -> None:
     assert not snapshot.unstaged and not snapshot.untracked
 
 
-def test_remote_round_trip(repo: Path, tmp_path_factory: pytest.TempPathFactory) -> None:
+def test_remote_round_trip(repo: Path, origin: Path) -> None:
     """A push creates an upstream; a peer's commit arrives by fetch and pull."""
-    bare = tmp_path_factory.mktemp("bare") / "remote.git"
-    run(repo, "init", "-q", "--bare", str(bare))
-    run(repo, "remote", "add", "origin", str(bare))
     current = next(branch for branch in queries.read(repo).branches if branch.current)
     operations.push(repo, current)
     snapshot = queries.read(repo)
     assert snapshot.upstream == "origin/main"
     assert snapshot.ahead == 0 and snapshot.behind == 0
 
-    peer = tmp_path_factory.mktemp("peer") / "work"
-    run(peer.parent, "clone", "-q", str(bare), "work")
-    run(peer, "config", "user.email", "peer@example.com")
-    run(peer, "config", "user.name", "Peer")
-    (peer / "peer.txt").write_text("peer\n")
-    run(peer, "add", ".")
-    run(peer, "commit", "-q", "-m", "peer work")
-    run(peer, "push", "-q")
+    push_peer_change(origin)
 
     operations.fetch(repo)
     snapshot = queries.read(repo)

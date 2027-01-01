@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from tests.conftest import run
+from tests.conftest import push_peer_change, run
 from tests.emulator import Emulator, requires_tmux
 
 
@@ -156,26 +156,17 @@ def test_open_commit_files(term: Emulator, repo: Path) -> None:
 @pytest.mark.terminal
 @pytest.mark.tmux
 @requires_tmux
-def test_push_fetch_and_pull(term: Emulator, repo: Path) -> None:
-    bare = repo.parent / "remote.git"
-    run(repo, "init", "-q", "--bare", str(bare))
-    run(repo, "remote", "add", "origin", str(bare))
+def test_push_fetch_and_pull(term: Emulator, repo: Path, origin: Path) -> None:
     term.launch("gitstage", str(repo), width=100, height=20)
     term.see("Unstaged changes")
     term.send("P")
     term.see("Pushed main to a new upstream")
-    peer = repo.parent / "peer"
-    run(repo.parent, "clone", "-q", str(bare), "peer")
-    run(peer, "config", "user.email", "peer@example.com")
-    run(peer, "config", "user.name", "Peer")
-    (peer / "peer.txt").write_text("peer\n")
-    run(peer, "add", ".")
-    run(peer, "commit", "-q", "-m", "peer work")
-    run(peer, "push", "-q")
+    push_peer_change(origin)
     term.send("f")
     term.see("Fetched")
     term.send("p")
     term.see("Pulled into main")
+    assert (repo / "peer.txt").read_text() == "peer\n"
     term.send("q")
     term.see("PROMPT:0")
 

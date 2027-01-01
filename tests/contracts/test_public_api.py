@@ -148,6 +148,41 @@ def test_key_arguments_are_interchangeable_without_bypassing_dispatch() -> None:
         body.bind("Enter", 5)
 
 
+def test_control_identity_and_message_arguments() -> None:
+    from inspect import Parameter, signature
+
+    from tubame.builtin import widgets
+
+    actions = {
+        "on_press": (core.Pressable, core.PressableRows, widgets.Button),
+        "on_change": (
+            core.EditableText,
+            widgets.TextField,
+            widgets.TextArea,
+            widgets.Checkbox,
+            widgets.Switch,
+            widgets.RadioGroup,
+            widgets.Select,
+            widgets.Tabs,
+        ),
+        "on_select": (widgets.ListView, widgets.Table, widgets.Tree),
+        "on_submit": (widgets.Form,),
+        "on_dismiss": (widgets.Dialog,),
+        "on_confirm": (widgets.Alert,),
+    }
+    for action, factories in actions.items():
+        for factory in factories:
+            params = signature(factory).parameters
+            # Bare rows have one path per item. A surrounding group can add a scope.
+            assert next(iter(params)) == ("items" if factory is core.PressableRows else "id"), factory
+            assert params[action].kind == Parameter.KEYWORD_ONLY, factory
+            assert params[action].default is Parameter.empty, factory
+    for factory in (core.PressableRows, widgets.ListView, widgets.Table):
+        assert signature(factory).parameters["key"].kind == Parameter.KEYWORD_ONLY
+    for factory in (core.FocusGroup, core.Scope):
+        assert next(iter(signature(factory).parameters)) == "name"
+
+
 def test_layout_factories_hide_storage_and_share_view_defaults() -> None:
     from tubame.core import Alignment, Child, Layout, Proposal, Size
     from tubame.core.layout import Layers, Tracks, expand, frame, padding

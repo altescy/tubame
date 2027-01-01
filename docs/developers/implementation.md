@@ -227,11 +227,7 @@ applications need the same behavior, try implementing it using only the
 | If the addition ... | Put it in | Example |
 | --- | --- | --- |
 | Places children using `Group` and the public `Layout` protocol | `builtin/layout/` | `Split`, `VStack` |
-| Provides a control, decoration or dialog | `builtin/layout/` | Group factories and reusable placement policies | Renderer assumptions |
-| `builtin/shortcuts/` | Shortcut declarations and hints | Input dispatch |
-| `builtin/selection/` | Key movement and reconciliation | Focus and scrolling |
-| `builtin/effects/` | Error mapping and timer streams | Scheduling and task ownership |
-| `builtin/widgets/` | `Button` and `ButtonVariant`, `Panel` |
+| Provides a control, decoration or dialog | `builtin/widgets/` | `Button` and `ButtonVariant`, `Panel` |
 | Formats domain data into passive views | `builtin/content/` | `Markdown`, `Sparkline` |
 | Describes key bindings or presents their hints | `builtin/shortcuts/` | `Keymap`, `ShortcutBar` |
 | Transforms model-owned selection values | `builtin/selection/` | `reconcile_selection` |
@@ -265,7 +261,7 @@ The table below lists implementation owners relative to `src/tubame/`.
 | `core/_scope.py` | Shared child identity and typed message conversion | Child models, navigation, task lifetime |
 | `core/_subscription.py` | Lazy streams and mapping | Task ownership, application state |
 | `core/_work.py` | Per-session owners, replacement, delivery receipts and cancellation | Terminal I/O and application updates |
-| `core/_command.py` | Deferred work, one-shot focus intent, error mapping, composition | Loop ownership, task lifetime, application services |
+| `core/_command.py` | Deferred work, focus and scroll requests, composition | Loop ownership, task lifetime, application services |
 | `core/layout/_core.py` | Geometry, alignment, measurement protocol and plans | View and renderer dependencies |
 | `core/layout/_bounds.py` | Insets, fixed and ranged dimensions, expansion | Sibling allocation |
 | `core/layout/_stack.py` | Stack placement and weighted allocation | Focus and styles |
@@ -281,6 +277,10 @@ The table below lists implementation owners relative to `src/tubame/`.
 | `core/_view/editing.py` | EditableText, selection and literal insertion | Model ownership and viewport policy |
 | `core/_view/controls.py` | Pressable, PressableRows, ControlState and activation | Application state and effects |
 | `core/_view/containers.py` | Child composition, focus groups and spacers | Cell painting |
+| `builtin/layout/` | Group factories and reusable placement policies | Renderer assumptions |
+| `builtin/shortcuts/` | Shortcut declarations and hints | Input dispatch |
+| `builtin/selection/` | Key movement and reconciliation | Focus and scrolling |
+| `builtin/effects/` | Error mapping and timer streams | Scheduling and task ownership |
 | `builtin/widgets/` | Controlled and presentational components built from public views | Geometry internals, terminal commands |
 | `core/_events.py` | Private message envelopes and driver notifications | Byte decoding and application messages |
 | `core/_render/caret.py` | Editor offsets, wrapped motion and pointer columns | Dispatch, model updates and terminal I/O |

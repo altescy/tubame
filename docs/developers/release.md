@@ -20,6 +20,12 @@ destination and source commit. No command below publishes anything.
    and require both supported operating systems and Python 3.13 and 3.14
    to pass [Checks](../../.github/workflows/checks.yml). Investigate skips.
    Review the [performance evidence](../../benchmarks/README.md) on comparable hosts.
+   Verify the Gitstage remote tests with a different default branch on the host:
+
+   ```sh
+   GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=init.defaultBranch GIT_CONFIG_VALUE_0=master \
+     uv run --project examples/gitstage --frozen pytest examples/gitstage/tests -k 'push_fetch_and_pull or remote_round_trip or branch_upstream_counts'
+   ```
 
 ## Inspect an isolated build
 
@@ -33,7 +39,9 @@ uv build --out-dir "$work/dist"
 uv run --frozen python tools/check_dist.py "$work/dist"
 uv venv "$work/env"
 uv pip install --no-deps --python "$work/env/bin/python" "$work"/dist/*.whl
-"$work/env/bin/python" "$work/tutorial/check_counter.py"
+for guide in tutorial getting_started readme; do
+  "$work/env/bin/python" "$work/$guide/check_counter.py"
+done
 ```
 
 The checker compares the package sources, typed marker, MIT license,

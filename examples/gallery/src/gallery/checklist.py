@@ -79,7 +79,7 @@ def update(model: Model, msg: Msg) -> Transition[Model, Msg]:
             expanded = model.expanded | {id} if show else model.expanded - {id}
             return replace(model, expanded=expanded), none()
         case Action.ADD:
-            return replace(model, draft=""), request_focus("title")
+            return replace(model, draft=""), none()
         case Draft(title):
             return replace(model, draft=title), none()
         case Action.CANCEL:
@@ -87,7 +87,7 @@ def update(model: Model, msg: Msg) -> Transition[Model, Msg]:
         case Action.SAVE:
             title = (model.draft or "").strip()
             if not title:
-                return model, request_focus("title")
+                return model, request_focus("add", "title")
             task = Task(f"new-{len(model.tasks)}", title)
             return replace(model, tasks=(*model.tasks, task), draft=None), request_focus("tasks", task.id)
         case Action.REVERSE:
@@ -142,7 +142,11 @@ def task_editor(draft: str) -> View[Draft | Action]:
 def view(model: Model) -> View[Msg]:
     title = Text(f"Release checklist: {len(model.checked)}/{len(model.tasks)}").bold()
     if model.draft is not None:
-        return Group(Stack("y"), title, task_editor(model.draft), Text("Enter: add   Esc: cancel").dim())
+        return FocusGroup(
+            "add",
+            Group(Stack("y"), title, task_editor(model.draft), Text("Enter: add   Esc: cancel").dim()),
+            modal=True,
+        )
     return (
         Group(
             Stack("y"),

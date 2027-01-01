@@ -194,6 +194,9 @@ with `NO_COLOR=1`.
 `id` identifies one control or collection. `name` prefixes a scope.
 `key(item)` identifies an item across reorder and filtering. These are
 nonempty strings. Use stable domain IDs, including when labels repeat.
+`PressableRows` uses the item key directly. Wrap it in `FocusGroup("tasks", rows)`
+for paths like `("tasks", "build")`. `ListView` and `Table` already add their
+collection ID, so the same key there also produces a two-part path.
 A `height` on a scroller counts terminal lines. A wrapped item may use
 more than one line.
 
@@ -503,6 +506,13 @@ Pass the command through `.scope("note")` at the parent, just like its
 view. Use `batch(job, request_focus("body"))` to start work in the same
 step. The last request in a batch wins. The request runs once, before
 jobs. Missing or disabled targets do not override normal focus recovery.
+
+For a temporary screen, wrap its content in `FocusGroup("add", content, modal=True)`.
+On entry, focus moves to the first active control. Removing the group restores
+the previous path if it still exists, even when the editor replaced the entire
+list. In [Checklist](../../examples/gallery/src/gallery/checklist.py), Escape
+returns to the original row with `none()`. Saving uses
+`request_focus("tasks", task.id)` to select the new row instead.
 
 The [scratch note](../../examples/gallery/src/gallery/note.py) uses `.disabled(empty)` on Review.
 Tab skips it until the note has content. In Review, choose Clear, then

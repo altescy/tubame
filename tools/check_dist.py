@@ -1,4 +1,4 @@
-"""Verify a fresh Tubame build and extract its two installed-user examples."""
+"""Verify a fresh Tubame build and extract the introductory examples for isolated checks."""
 
 import argparse
 import hashlib
@@ -15,6 +15,10 @@ ROOT = Path(__file__).resolve().parents[1]
 def require(condition: bool, reason: str) -> None:
     if not condition:
         raise SystemExit(reason)
+
+
+def python_blocks(text: str) -> list[str]:
+    return re.findall(r"^```python\n(.*?)^```$", text, re.MULTILINE | re.DOTALL)
 
 
 def check(directory: Path) -> None:
@@ -63,12 +67,16 @@ def check(directory: Path) -> None:
     require("Requires-Dist" not in headers, "Unexpected runtime dependency")
     require(headers["License-Expression"] == "MIT AND Unicode-3.0", "Unexpected license expression")
     require(headers.get_all("License-File") == ["LICENSE"], "Unexpected license files")
-    snippets = re.findall(r"^```python\n(.*?)^```$", guide.decode(), re.MULTILINE | re.DOTALL)
-    require(len(snippets) == 2, "Expected a standalone counter and its test")
-    examples = directory.parent / "tutorial"
-    examples.mkdir()
-    for name, body in zip(("counter.py", "check_counter.py"), snippets, strict=True):
-        (examples / name).write_text(body, encoding="utf-8")
+    package = python_blocks(guide.decode())
+    start = python_blocks((ROOT / "docs/users/getting-started.md").read_text(encoding="utf-8"))
+    readme = python_blocks((ROOT / "README.md").read_text(encoding="utf-8"))
+    require(len(package) == len(start) == 2 and len(readme) == 1, "Unexpected introductory code blocks")
+    # Both typed counters implement the same interaction and return a model with a count.
+    for folder, blocks in (("tutorial", package), ("getting_started", start), ("readme", [readme[0], start[1]])):
+        examples = directory.parent / folder
+        examples.mkdir()
+        for name, body in zip(("counter.py", "check_counter.py"), blocks, strict=True):
+            (examples / name).write_text(body, encoding="utf-8")
     print(f"Checked {len(expected)} package files")
     for artifact in (wheel, source):
         print(hashlib.sha256(artifact.read_bytes()).hexdigest(), artifact.name)
