@@ -50,6 +50,25 @@ installed wheel and verifies its public typing separately. For an independent
 source install, repeat the environment and smoke checks with a new environment
 and the `.tar.gz` file. Keep the authorized artifacts and hashes together.
 
+## Check the first PyPI destination
+
+1. Check [the project](https://pypi.org/project/tubame/) and the
+   [simple index](https://pypi.org/simple/tubame/) again before release.
+   A missing page does not reserve a name or establish permission to use it.
+   If a project exists, confirm ownership before continuing.
+2. Inspect the two artifacts locally. Run `uvx twine check --strict "$work"/dist/*`
+   and `uv publish --dry-run --trusted-publishing never "$work"/dist/*`.
+   Neither check verifies the publisher's identity.
+3. For GitHub Actions, use a [pending trusted publisher](https://docs.pypi.org/trusted-publishers/creating-a-project-through-oidc/)
+   for `tubame` with owner `altescy` and repository `tubame`. Confirm the
+   exact release workflow filename and protected GitHub environment with
+   the maintainer before registering them. A pending publisher does not
+   reserve the name. TestPyPI has separate accounts and publisher settings.
+4. Restrict the publishing environment to approved releases and require
+   human approval. Grant `id-token: write` only to the publishing job.
+   Keep checks and pull requests read-only. Review the two artifact hashes
+   before approval; do not rebuild after approval.
+
 ## Manual checks and sign-off
 
 - Run the [counter](../users/package.md) in a local UTF-8 terminal and over SSH.

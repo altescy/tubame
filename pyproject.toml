@@ -13,6 +13,8 @@ dependencies = []
 
 [project.urls]
 Repository = "https://github.com/altescy/tubame"
+Documentation = "https://github.com/altescy/tubame/tree/main/docs/users"
+Issues = "https://github.com/altescy/tubame/issues"
 
 [build-system]
 requires = ["uv_build>=0.14.0,<0.15.0"]

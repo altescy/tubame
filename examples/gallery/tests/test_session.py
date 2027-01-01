@@ -6,6 +6,20 @@ from tests.emulator import Emulator, requires_tmux
 @pytest.mark.terminal
 @pytest.mark.tmux
 @requires_tmux
+@pytest.mark.parametrize("args", [(), ("--inline",)])
+def test_interrupt_restores_terminal(term: Emulator, args: tuple[str, ...]) -> None:
+    term.launch("gallery", *args, height=24)
+    term.see("Layouts")
+    term.send("C-c")
+    history = term.see("PROMPT:130", history=True)
+    assert "BEFORE\nRESTORED\nPROMPT:130" in history
+    assert "Traceback" not in history
+    assert term.tmux("display-message", "-p", "#{cursor_flag} #{alternate_on}").strip() == "1 0"
+
+
+@pytest.mark.terminal
+@pytest.mark.tmux
+@requires_tmux
 def test_gallery(term: Emulator) -> None:
     term.launch("gallery", height=24)
     term.see("Layouts")

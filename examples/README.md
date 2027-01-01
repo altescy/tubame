@@ -13,6 +13,7 @@ root with [uv](https://docs.astral.sh/uv/) in a UTF-8 terminal on macOS or Linux
 
 Counter runs inline. Gallery and Pulse also accept `--inline`. Gitstage
 requires Git 2.23+ and can modify the repository. Start at 80×24 or larger.
+Ctrl+C interrupts these four commands and returns status 130 to the shell.
 
 ## Follow one interaction in the source
 

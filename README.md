@@ -1,24 +1,41 @@
 # Tubame
 
-Tubame is a typed, functional terminal UI framework for Python 3.13+.
-Use it to add an interactive step to a command-line script or build a
-full-screen application. It runs on macOS and Linux in a UTF-8,
-xterm-compatible terminal and uses only the Python standard library at runtime.
+Build typed terminal interfaces in Python 3.13+. Add a prompt that returns a
+value to your script, or run a full-screen application with keyboard and
+mouse input. Tubame uses only the standard library at runtime.
 
-Use [Core](docs/users/api.md#core) for the application loop, input, rendering
-and custom views. Choose [standard components](docs/users/api.md#builtin-and-testing)
-by feature from `tubame.builtin`. You can replace each one using public Core
-operations. The counter below uses a standard button and a horizontal stack.
+![Gallery showing the itinerary and progress panels on day two of a trip](docs/images/gallery.png)
 
-[Explore the examples](examples/README.md): learn the loop in **Counter**,
-compare standard and custom controls in **Gallery**, stream live data in
-**Pulse**, or explore a full Git client in **Gitstage**.
+## Try it in a terminal
+
+From a checkout with [uv](https://docs.astral.sh/uv/), run:
+
+```sh
+uv run --project examples/gallery --frozen python -m gallery
+```
+
+Press **Down**, then **Enter**. One message advances the day in both panels.
+**Ctrl+G** shows the Python source, **Ctrl+R** opens the page list and
+**Esc** exits. Use a UTF-8, xterm-compatible terminal on macOS or Linux.
+
+## How it works
+
+- **Keep state in a model.** `view` describes the screen. Controls send typed
+  messages to `update`, which returns a new model and a command or finishes
+  with `Done`. Tubame runs jobs and manages the terminal.
+- **Choose the controls.** [Builtin](docs/users/api.md#builtin-and-testing)
+  provides forms, tables and dialogs. Build your own with the same
+  [Core](docs/users/api.md#core) primitives. Compare Gallery's
+  [route form](examples/gallery/src/gallery/trip.py) and
+  [Core-only checklist](examples/gallery/src/gallery/checklist.py).
+- **Test without a terminal.** [Pilot](docs/users/api.md#test-an-application-without-a-terminal)
+  drives keys, mouse clicks, paste and background jobs. Assert on the model,
+  visible text or focus path.
 
 ## An inline counter
 
-Tubame combines the Elm Architecture's message loop with SwiftUI-style
-view composition. `Model` holds the application state. `view` builds the
-controls from that state, and `update` handles the messages they send.
+Save this as `counter.py` in the checkout root and run `uv run --frozen python counter.py`.
+The application occupies a few lines and returns the final count to the caller.
 
 ```python
 from dataclasses import dataclass, replace
@@ -78,18 +95,27 @@ Tubame handles terminal I/O and runs asynchronous commands. You can
 [test this counter with `Pilot`](docs/users/getting-started.md#test-an-application)
 without opening a terminal.
 
-## Try the gallery
+## Explore the examples
 
-From a checkout with [uv](https://docs.astral.sh/uv/):
+| To learn about… | Start here | Follow the source |
+| --- | --- | --- |
+| Returning a value to a CLI | [Counter](examples/counter/) | [Messages and update](examples/counter/src/counter/main.py) |
+| Layout, input and custom controls | [Gallery](examples/gallery/) | [Interactive exhibits](examples/gallery/src/gallery/pages.py) |
+| Background jobs and subscriptions | [Pulse](examples/pulse/) | [Composing live services](examples/pulse/src/pulse/main.py) |
+| Multiple panes, large lists and Git operations | [Gitstage](examples/gitstage/) | [Selection and navigation](examples/gitstage/src/gitstage/navigation.py) |
+
+![Gitstage with a file list, branches, commits and an unstaged Python diff](docs/images/gitstage.png)
+
+Gitstage runs real Git commands. Try it in a disposable checkout:
 
 ```sh
-uv run --project examples/gallery --frozen python -m gallery
+uv run --project examples/gitstage --frozen python -m gitstage /path/to/checkout
 ```
 
-Press Down and Enter to see two panels update together. Ctrl+G shows
-the page's source. Escape exits.
+Choose a modified file and press **Enter** to inspect its hunks. **Esc**
+leaves the review without staging changes. Press **?** for shortcuts.
 
-[Getting started](docs/users/getting-started.md) · [User guides](docs/users/README.md) · [Framework development](docs/developers/README.md)
+[Getting started](docs/users/getting-started.md) · [Run all examples](examples/README.md) · [API guide](docs/users/api.md) · [Framework development](docs/developers/README.md)
 
 ## License
 
