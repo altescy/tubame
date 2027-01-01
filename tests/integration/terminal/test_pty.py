@@ -12,9 +12,10 @@ from contextlib import contextmanager
 
 import pytest
 
-from tubame import App, Button, Done, FullScreen, Inline, Input, Key, KeyCode, Paste, Text, none, stream
-from tubame._events import End, Resize
-from tubame._terminal import session as _terminal
+from tubame.builtin.widgets import Button
+from tubame.core import App, Done, FullScreen, Inline, Input, Key, KeyCode, Paste, Text, none, stream
+from tubame.core._events import End, Resize
+from tubame.core._terminal import session as _terminal
 
 
 @contextmanager

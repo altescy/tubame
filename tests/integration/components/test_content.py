@@ -1,8 +1,10 @@
 import pytest
 
-from tubame import App, Cell, ColorDepth, Done, Link, Size, Span, Text, VStack
-from tubame._render.paint import differences
-from tubame._terminal.ansi import encode
+from tubame.builtin.content import Link
+from tubame.builtin.layout import VStack
+from tubame.core import App, Cell, ColorDepth, Done, Size, Span, Text
+from tubame.core._render.paint import differences
+from tubame.core._terminal.ansi import encode
 
 
 @pytest.mark.parametrize(
@@ -29,7 +31,8 @@ def test_unsafe_destination(url: str) -> None:
 
 @pytest.mark.parametrize("width", [1, 7, 22, 80])
 def test_document_windows_match_complete_layout(width: int) -> None:
-    from tubame import Code, Color, Markdown, ScrollView
+    from tubame.builtin.content import Code, Markdown
+    from tubame.core import Color, ScrollView
 
     source = "x = '''日本語\n0123456789\nlast'''\n\nprint(x)\n"
     markdown = "# Header\n- [x] e\u0301\n[link](https://example.org)\n---\n```py\n" + source + "```\n\n> tail"
@@ -48,10 +51,11 @@ def test_document_windows_match_complete_layout(width: int) -> None:
 
 
 def test_documents_wrap_only_visible_blocks_and_lines(monkeypatch: pytest.MonkeyPatch) -> None:
-    from tubame import Code, FullScreen, Inline, Markdown, Proposal, ScrollView
-    from tubame._app import Renderer
-    from tubame._render import geometry
-    from tubame._render.cells import Line
+    from tubame.builtin.content import Code, Markdown
+    from tubame.core import FullScreen, Inline, Proposal, ScrollView
+    from tubame.core._app import Renderer
+    from tubame.core._render import geometry
+    from tubame.core._render.cells import Line
 
     calls: list[str] = []
     original = geometry.wrap

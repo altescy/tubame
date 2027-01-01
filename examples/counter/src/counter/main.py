@@ -1,22 +1,9 @@
 from dataclasses import dataclass, replace
 from typing import assert_never
 
-from tubame import (
-    App,
-    Badge,
-    Button,
-    ButtonVariant,
-    Done,
-    HStack,
-    Inline,
-    KeyCode,
-    Palette,
-    Text,
-    Transition,
-    View,
-    VStack,
-    none,
-)
+from tubame.builtin.layout import HStack, VStack
+from tubame.builtin.widgets import Badge, Button, ButtonVariant
+from tubame.core import App, Done, Inline, KeyCode, Palette, Text, Transition, View, none
 
 
 @dataclass(frozen=True)

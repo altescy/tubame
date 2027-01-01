@@ -4,11 +4,11 @@ from typing import Never
 
 import pytest
 
-from tubame import (
+from tubame.builtin.layout import HStack, VStack
+from tubame.core import (
     App,
     Color,
     FullScreen,
-    HStack,
     Inline,
     KeyCode,
     LogView,
@@ -21,11 +21,10 @@ from tubame import (
     Text,
     Transition,
     View,
-    VStack,
     none,
     request_scroll,
 )
-from tubame._app import Renderer
+from tubame.core._app import Renderer
 from tubame.testing import Pilot
 
 

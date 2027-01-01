@@ -13,22 +13,17 @@ from enum import Enum, auto
 from pathlib import Path
 from typing import Never, assert_never
 
-from tubame import (
+from tubame.builtin.effects import attempt
+from tubame.builtin.layout import Grid, HStack, VStack
+from tubame.builtin.widgets import Badge, Button, ButtonVariant, Panel, ProgressBar, Rule
+from tubame.core import (
     App,
-    Badge,
-    Button,
-    ButtonVariant,
     Color,
     ColorDepth,
     Done,
     FullScreen,
-    Grid,
-    HStack,
     Inline,
     Palette,
-    Panel,
-    ProgressBar,
-    Rule,
     Spacer,
     Span,
     Style,
@@ -36,8 +31,6 @@ from tubame import (
     Theme,
     Transition,
     View,
-    VStack,
-    attempt,
     none,
 )
 

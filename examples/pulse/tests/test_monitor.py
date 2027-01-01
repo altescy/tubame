@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from tubame import Done, Inline, Size
+from tubame.core import Done, Inline, Size
 
 from pulse.monitor import (
     Action,

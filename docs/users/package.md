@@ -11,7 +11,9 @@ With Tubame installed, save this example as `counter.py`. Run it with
 two, Tab to focus **OK**, then Enter to return the count to the caller.
 
 ```python
-from tubame import App, Button, Done, HStack, Inline, Text, Transition, View, none
+from tubame.builtin.layout import HStack
+from tubame.builtin.widgets import Button
+from tubame.core import App, Done, Inline, Text, Transition, View, none
 
 
 def view(count: int) -> View[str]:
@@ -48,7 +50,7 @@ Save this next to `counter.py` as `check_counter.py` and run
 
 ```python
 from counter import app
-from tubame import KeyCode
+from tubame.core import KeyCode
 from tubame.testing import Pilot
 
 screen = Pilot(app)
@@ -70,4 +72,4 @@ widths can vary with the terminal, font and Python Unicode database.
 
 Tubame is released under the MIT License. The bundled Unicode grapheme
 data is covered by the Unicode License v3. The full notice is included
-alongside the data in `tubame/_render/grapheme.py`.
+alongside the data in `tubame/core/_render/grapheme.py`.

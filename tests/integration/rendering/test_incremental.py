@@ -6,23 +6,21 @@ from weakref import ref
 
 import pytest
 
-from tubame import (
+from tubame.builtin.layout import HStack, Overlay, VStack
+from tubame.builtin.widgets import Column, ListView, Table, Tree, TreeNode
+from tubame.core import (
     App,
     Child,
     Color,
-    Column,
     ControlState,
     Done,
     FlexibleText,
     FocusGroup,
     FullScreen,
     Group,
-    HStack,
     Inline,
     Key,
     LazyVStack,
-    ListView,
-    Overlay,
     Palette,
     Plan,
     Pressable,
@@ -33,15 +31,11 @@ from tubame import (
     Slot,
     Span,
     Style,
-    Table,
     Text,
     Theme,
-    Tree,
-    TreeNode,
     View,
-    VStack,
 )
-from tubame._app import Renderer
+from tubame.core._app import Renderer
 
 
 @pytest.mark.parametrize("mode", [FullScreen(), Inline(), Inline(height=5), Inline(max_height=3)])
@@ -158,9 +152,9 @@ def test_partial_failure_does_not_publish_or_retain_handlers() -> None:
 def test_changed_header_reuses_equal_panel_with_current_style_and_links(
     mode: FullScreen | Inline, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    from tubame import Spacer
-    from tubame._render import geometry
-    from tubame._render.cells import Line
+    from tubame.core import Spacer
+    from tubame.core._render import geometry
+    from tubame.core._render.cells import Line
 
     wraps: list[str] = []
     original = geometry.wrap
@@ -188,7 +182,7 @@ def test_changed_header_reuses_equal_panel_with_current_style_and_links(
 
 
 def test_reused_button_group_dispatches_current_messages_and_paths() -> None:
-    from tubame import Mouse, MouseButton
+    from tubame.core import Mouse, MouseButton
 
     def view(n: int) -> View[int]:
         label = Pressable("go", Text("Go"), on_press=n, hit_area="glyphs")
@@ -322,7 +316,7 @@ def test_offscreen_cell_changes_resize_table_in_both_modes() -> None:
 
 
 def test_live_pointer_reuses_only_matching_frame() -> None:
-    from tubame import LazyVStack, Mouse, MouseButton, none
+    from tubame.core import LazyVStack, Mouse, MouseButton, none
 
     calls: list[int] = []
 
@@ -355,7 +349,7 @@ def test_live_pointer_reuses_only_matching_frame() -> None:
 
 
 def test_coalesced_wheel_matches_single_steps_through_wrapping() -> None:
-    from tubame import LazyVStack, Mouse, MouseButton, PressableRows, none
+    from tubame.core import LazyVStack, Mouse, MouseButton, PressableRows, none
 
     def row(i: int) -> View[Never]:
         return Text(str(i) + "日" * (i % 7)).expand()
@@ -388,7 +382,8 @@ def test_coalesced_wheel_matches_single_steps_through_wrapping() -> None:
 def test_live_lazy_scroll_matches_single_steps_across_modals(resize: bool) -> None:
     from random import Random
 
-    from tubame import KeyCode, LazyVStack, Mouse, MouseButton, ZStack, none
+    from tubame.builtin.layout import ZStack
+    from tubame.core import KeyCode, LazyVStack, Mouse, MouseButton, none
 
     def row(i: int) -> View[Never]:
         return Text(f"{i:02} " + "日" * (i % 5)).expand()
@@ -436,8 +431,8 @@ def test_live_lazy_scroll_matches_single_steps_across_modals(resize: bool) -> No
 
 @pytest.mark.parametrize("count", [100, 1000, 10_000, 100_000, 1_000_000])
 def test_live_scroll_cost_depends_on_window(count: int) -> None:
-    from tubame import LazyVStack, Mouse, MouseButton, request_scroll
-    from tubame._render.reuse import MAX_ENTRIES
+    from tubame.core import LazyVStack, Mouse, MouseButton, request_scroll
+    from tubame.core._render.reuse import MAX_ENTRIES
 
     calls: list[int] = []
 
@@ -488,7 +483,7 @@ def test_live_scroll_cost_depends_on_window(count: int) -> None:
 
 
 def test_reverse_wheel_refits_only_the_passive_pane_and_preserves_reflow() -> None:
-    from tubame import Mouse, MouseButton, none
+    from tubame.core import Mouse, MouseButton, none
 
     probes: list[Proposal] = []
 
@@ -530,7 +525,7 @@ def test_reverse_wheel_refits_only_the_passive_pane_and_preserves_reflow() -> No
 
 
 def test_keyboard_scroll_measures_changed_model() -> None:
-    from tubame import request_scroll
+    from tubame.core import request_scroll
 
     def view(n: int) -> View[int]:
         return ScrollView(Text("\n".join(map(str, range(n)))), height=3).scope("body").bind(Key("j"), 10, priority=True)
@@ -580,7 +575,7 @@ def test_overlapping_row_probes_share_only_the_current_projection(kind: str, mod
 
 
 def test_moving_rows_reuse_projections_and_pixels_across_panes() -> None:
-    from tubame import LazyVStack, Mouse, MouseButton, none
+    from tubame.core import LazyVStack, Mouse, MouseButton, none
 
     calls: list[tuple[str, int]] = []
 
@@ -610,7 +605,7 @@ def test_moving_rows_reuse_projections_and_pixels_across_panes() -> None:
 
 
 def test_cache_invalidation_for_theme_focus_and_backdrop() -> None:
-    from tubame import ZStack
+    from tubame.builtin.layout import ZStack
 
     def row(i: int, control: ControlState) -> View[Never]:
         return Text(f"{control.theme.marker(control.focused)}{i}").foreground(Palette.primary).expand()
@@ -633,8 +628,8 @@ def test_cache_invalidation_for_theme_focus_and_backdrop() -> None:
 
 
 def test_cached_strips_are_bounded_and_dropped_after_replacement() -> None:
-    from tubame import LazyVStack
-    from tubame._render.paint import MAX_CELLS
+    from tubame.core import LazyVStack
+    from tubame.core._render.paint import MAX_CELLS
 
     def view(n: int) -> View[Never]:
         return ScrollView(LazyVStack(n, content=lambda i: Text(str(i)).expand()), height=100)
@@ -648,7 +643,7 @@ def test_cached_strips_are_bounded_and_dropped_after_replacement() -> None:
 
 
 def test_layered_reuse_respects_changed_underlying_wide_cells() -> None:
-    from tubame import LazyVStack
+    from tubame.core import LazyVStack
 
     cover = ScrollView(LazyVStack(2, content=lambda i: Text(f"{i}").expand()), height=2)
 
@@ -669,7 +664,7 @@ def test_layered_reuse_respects_changed_underlying_wide_cells() -> None:
 
 
 def test_reused_rows_drop_opaque_layout_and_model_references() -> None:
-    from tubame import LazyVStack
+    from tubame.core import LazyVStack
 
     class Model:
         pass

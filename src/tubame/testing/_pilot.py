@@ -3,10 +3,10 @@
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 
-from .._app import App, Done, FullScreen, Inline, State, Step
-from .._input import FocusPath, Key, KeyCode, Mouse
-from .._subscription import Subscription, index_sources
-from ..layout import Size
+from ..core._app import App, Done, FullScreen, Inline, State, Step
+from ..core._input import FocusPath, Key, KeyCode, Mouse
+from ..core._subscription import Subscription, index_sources
+from ..core.layout import Size
 
 _DEFAULT_MODE = FullScreen(mouse=True)
 

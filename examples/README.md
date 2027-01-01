@@ -1,68 +1,38 @@
-# Learn Tubame
+# Choose an example
 
-Each directory is an independent uv project with its own `pyproject.toml`,
-`uv.lock`, `.venv`, `src/` and `tests/`. Run the commands in the tables from the
-checkout root. To work inside an application:
+Start with **Gallery** to see what Tubame can do. Start with **Counter**
+to read a complete app in one file. Run these commands from the checkout
+root with [uv](https://docs.astral.sh/uv/) in a UTF-8 terminal on macOS or Linux.
 
-```sh
-cd examples/gallery
-uv sync --frozen
-uv run python -m gallery
-uv run pytest
-```
-
-Install tmux to run the emulator tests. Start reading at `src/gallery/main.py`.
-Each project uses the local Tubame checkout as an editable dependency.
-To use a published release in a separate repository, remove the local
-`[tool.uv.sources]` entry, choose a compatible version and run `uv lock`.
-
-| Goal | Run | First thing to try |
+| Goal | Run | Try this first |
 | --- | --- | --- |
-| Understand state and messages | `uv run --project examples/counter --frozen python -m counter` | [Counter](counter/README.md): increment and accept |
-| Explore the public building blocks | `uv run --project examples/gallery --frozen python -m gallery` | [Gallery](gallery/README.md): press Down to try the demo, Ctrl+R to browse pages or Ctrl+G to inspect source |
-| Review a Git checkout | `uv run --project examples/review --frozen python -m review` | [Review](review/README.md): check a hunk, flag another and reload after editing |
+| Explore [Gallery](gallery/README.md) | `uv run --project examples/gallery --frozen python -m gallery` | Down, Enter changes two panels. Ctrl+G shows source. Ctrl+R opens the page list. |
+| Learn the update loop in [Counter](counter/README.md) | `uv run --project examples/counter --frozen python -m counter` | Press `+`, then Escape to return a value to the shell. |
+| Monitor live data with [Pulse](pulse/README.md) | `uv run --project examples/pulse --frozen python -m pulse` | Pause metrics while the log keeps updating. |
+| Navigate a Git repository in [Gitstage](gitstage/README.md) | `uv run --project examples/gitstage --frozen python -m gitstage` | Use `/` to find a file and Enter to inspect changes. Try staging in a disposable checkout. |
 
-Review requires Git and runs full screen. Counter runs inline.
-Gallery supports `--inline`. Try `NO_COLOR=1` to inspect plain output.
+Counter runs inline. Gallery and Pulse also accept `--inline`. Gitstage
+requires Git 2.23+ and can modify the repository. Start at 80×24 or larger.
 
-## Additional integration demos
+## Follow one interaction in the source
 
-| Goal | Run | First thing to try |
-| --- | --- | --- |
-| Build a document workflow | `uv run --project examples/workbench --frozen python -m workbench` | [Workbench](workbench/README.md): turn selected CSV records into a Markdown report |
-| Compose independent live services | `uv run --project examples/pulse --frozen python -m pulse` | [Pulse](pulse/README.md): pause metrics while a log continues to update |
+- **Return a result:** follow `Change(1)` through [Counter](counter/src/counter/main.py)
+  and [drive it without a terminal](counter/tests/test_counter.py).
+- **Choose how much UI to build:** in Gallery → Workflows, compare
+  [Route](gallery/src/gallery/trip.py), which uses standard form controls,
+  with [Checklist](gallery/src/gallery/checklist.py), which uses Core alone.
+  On Workflows press Ctrl+G to read the editor code, then Ctrl+G again. In Checklist press `a`, type a task, then Enter. Follow the new task's
+  key from `update` to `request_focus` and [the test](gallery/tests/test_checklist.py).
+- **Validate and navigate:** [Note](gallery/src/gallery/note.py) restores focus
+  through nested dialogs. [Dual picker](gallery/src/gallery/dual_picker.py)
+  runs two independent searches with the same child component.
+- **Run background work:** compare [one storage refresh](pulse/src/pulse/dashboard.py)
+  with [a stream of log entries](pulse/src/pulse/log_watch.py).
+- **Build a larger app:** follow [panel navigation](gitstage/src/gitstage/navigation.py),
+  [responsive layout](gitstage/src/gitstage/layout.py) and
+  [staging](gitstage/src/gitstage/staging.py) through to [Git](gitstage/src/gitstage/repository/cli.py).
 
-Use a UTF-8 terminal on macOS or Linux. Start at 80×24 or larger. Gallery,
-Workbench and Pulse support `--inline`; their default full-screen sessions
-enable mouse input. Counter runs inline. Try `NO_COLOR=1` to inspect plain
-output. All examples use the public API and the Python standard library.
-
-## Reading the examples
-
-- Start with [Counter's update loop](counter/src/counter/main.py) and
-  [its tests](counter/tests/test_counter.py). Follow one button press from
-  the message it emits to the next model.
-- To build a form, follow the [route example](gallery/src/gallery/trip.py)
-  and [its validation tests](gallery/tests/test_trip.py). Each exhibit can
-  be read independently of the Gallery shell.
-- For background work, compare a [single refresh](pulse/src/pulse/dashboard.py)
-  with a [stream of log entries](pulse/src/pulse/log_watch.py).
-- For a larger application, follow a review decision through
-  [the model](review/src/review/model.py) and [saved progress](review/src/review/session.py),
-  or trace how [Workbench](workbench/src/workbench/main.py) passes a CSV report
-  to the editor in [one terminal session](workbench/tests/test_session.py).
-
-## Find a technique
-
-- [Layout policies and live components](gallery/src/gallery/pages.py): `Grid`, `Group`,
-  `Stack`, nested scroll views, typography and custom rows.
-- [Checklist](gallery/src/gallery/checklist.py): immutable edits, keyed focus and per-row shortcuts.
-- [Note](gallery/src/gallery/note.py): nested confirmation dialogs and focus restoration.
-- [Dual picker](gallery/src/gallery/dual_picker.py): two instances of an asynchronous component.
-- [File catalog](workbench/src/workbench/file_picker.py), [CSV table](workbench/src/workbench/csv_viewer.py),
-  [heading index](workbench/src/workbench/outline.py) and [live preview](workbench/src/workbench/markdown_editor.py).
-- [Host metrics](pulse/src/pulse/monitor.py), [storage refresh](pulse/src/pulse/dashboard.py)
-  and [log rotation](pulse/src/pulse/log_watch.py).
-
-The smaller modules can be exercised in isolation. Each application's `tests/` directory
-shows how to drive each workflow. See the [API guide](../docs/users/api.md) for the contracts.
+Each app is an independent uv project. To run its tests, change into that
+directory and run `uv run --frozen pytest`. Install tmux for emulator tests.
+The projects use the local checkout. See [package setup](../docs/users/package.md)
+to build an app outside this repository.

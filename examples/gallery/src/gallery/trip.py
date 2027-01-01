@@ -4,25 +4,9 @@ import argparse
 from dataclasses import dataclass, replace
 from enum import Enum, auto
 
-from tubame import (
-    App,
-    Button,
-    ButtonVariant,
-    Done,
-    Field,
-    Form,
-    FullScreen,
-    HStack,
-    Inline,
-    KeyCode,
-    Palette,
-    Text,
-    TextField,
-    Transition,
-    View,
-    none,
-    request_focus,
-)
+from tubame.builtin.layout import HStack
+from tubame.builtin.widgets import Button, ButtonVariant, Field, Form, TextField
+from tubame.core import App, Done, FullScreen, Inline, KeyCode, Palette, Text, Transition, View, none, request_focus
 
 
 @dataclass(frozen=True)

@@ -3,7 +3,7 @@
 import sys
 from collections.abc import AsyncIterator
 
-from tubame import App, Done, Inline, Key, Text, Transition, View, none, stream, task
+from tubame.core import App, Done, Inline, Key, Text, Transition, View, none, stream, task
 
 
 async def burst() -> AsyncIterator[int]:

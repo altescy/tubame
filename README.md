@@ -5,6 +5,15 @@ Use it to add an interactive step to a command-line script or build a
 full-screen application. It runs on macOS and Linux in a UTF-8,
 xterm-compatible terminal and uses only the Python standard library at runtime.
 
+Use [Core](docs/users/api.md#core) for the application loop, input, rendering
+and custom views. Choose [standard components](docs/users/api.md#builtin-and-testing)
+by feature from `tubame.builtin`. You can replace each one using public Core
+operations. The counter below uses a standard button and a horizontal stack.
+
+[Explore the examples](examples/README.md): learn the loop in **Counter**,
+compare standard and custom controls in **Gallery**, stream live data in
+**Pulse**, or explore a full Git client in **Gitstage**.
+
 ## An inline counter
 
 Tubame combines the Elm Architecture's message loop with SwiftUI-style
@@ -16,7 +25,9 @@ from dataclasses import dataclass, replace
 from enum import Enum, auto
 from typing import assert_never
 
-from tubame import App, Button, Done, HStack, Inline, Text, Transition, View, none
+from tubame.builtin.layout import HStack
+from tubame.builtin.widgets import Button
+from tubame.core import App, Done, Inline, Text, Transition, View, none
 
 
 @dataclass(frozen=True)
@@ -83,4 +94,4 @@ the page's source. Escape exits.
 ## License
 
 Tubame is released under the [MIT License](LICENSE). The bundled Unicode
-grapheme data is covered by the [Unicode License v3](src/tubame/_render/grapheme.py).
+grapheme data is covered by the [Unicode License v3](src/tubame/core/_render/grapheme.py).

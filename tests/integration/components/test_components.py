@@ -2,40 +2,30 @@ from typing import Never
 
 import pytest
 
-from tubame import (
+from tubame.builtin.content import Spinner
+from tubame.builtin.layout import Overlay, VStack
+from tubame.builtin.widgets import Badge, Button, Column, ListView, Panel, Table, TextArea, TextField, Tree, TreeNode
+from tubame.core import (
     App,
-    Badge,
-    Button,
-    Column,
     ControlState,
     Done,
     FlexibleText,
     FocusGroup,
     Key,
     KeyCode,
-    ListView,
     Mouse,
-    Overlay,
-    Panel,
     Pressable,
     PressableRows,
     ScrollView,
     Size,
     Span,
-    Spinner,
-    Table,
     Text,
-    TextArea,
-    TextField,
-    Tree,
-    TreeNode,
     View,
-    VStack,
     none,
 )
-from tubame._app import state_key
-from tubame._events import Emit
-from tubame._view.core import view_key
+from tubame.core._app import state_key
+from tubame.core._events import Emit
+from tubame.core._view.core import view_key
 
 
 def test_row_reorder_scrolling_and_click() -> None:
@@ -176,7 +166,7 @@ def test_empty_labels_and_lf_content() -> None:
 
 
 def test_passive_content_excludes_capture_and_bindings_even_without_messages() -> None:
-    from tubame import Markdown
+    from tubame.builtin.content import Markdown
 
     text = Text("static")
     modal = FocusGroup("modal", text, modal=True)

@@ -11,7 +11,7 @@ from collections.abc import Callable, Generator
 from contextlib import ExitStack, contextmanager
 from time import perf_counter_ns as clock
 
-from tubame import App, Done, FullScreen, Key, LazyVStack, ScrollView, Text
+from tubame.core import App, Done, FullScreen, Key, LazyVStack, ScrollView, Text
 
 from . import panes
 

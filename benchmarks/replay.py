@@ -5,13 +5,9 @@ import inspect
 from collections.abc import AsyncIterator, Callable, Generator
 from contextlib import contextmanager
 from dataclasses import dataclass
-from pathlib import Path
 from time import perf_counter_ns as clock
 
-from examples.review.src.review.git import Hunk, Snapshot
-from examples.review.src.review.main import application
-from examples.review.src.review.model import Marks
-from tubame import (
+from tubame.core import (
     App,
     ColorDepth,
     Done,
@@ -28,14 +24,17 @@ from tubame import (
     none,
     stream,
 )
-from tubame._app import Renderer
-from tubame._events import End, Resize
-from tubame._input import Input, Paste
-from tubame._runtime import drive
-from tubame._terminal.screen import Alternate
+from tubame.core._app import Renderer
+from tubame.core._events import End, Resize
+from tubame.core._input import Input, Paste
+from tubame.core._runtime import drive
+from tubame.core._terminal.screen import Alternate
 
 from .cases import Config
 from .panes import application as pane_app
+from .review.main import application
+from .review.model import Marks
+from .review.records import Hunk, Snapshot
 
 type Event = Input | Resize
 
@@ -147,7 +146,7 @@ def scenarios(width: int) -> dict[str, tuple[Event, ...]]:
 def prepare_traces(config: Config) -> dict[str, Callable[[], Trace]]:
     if config.width < 64 or config.height < 16 or config.items < config.height + 24:
         raise ValueError("replay requires width >= 64, height >= 16 and items >= height + 24")
-    app = application(Path("."), review(config.items), Marks(), Theme())
+    app = application(review(config.items), Marks(), Theme())
 
     async def source() -> AsyncIterator[int]:
         for n in range(1, 31):

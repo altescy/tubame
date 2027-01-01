@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from tubame import App, Done, Size
+from tubame.core import App, Done, Size
 
 from pulse.dashboard import DARK, LIGHT, Action, Failed, Model, Reading, amount, measure, update, view
 

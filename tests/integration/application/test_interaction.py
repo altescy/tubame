@@ -2,9 +2,10 @@ from typing import Never
 
 import pytest
 
-from tubame import (
+from tubame.builtin.layout import Overlay, VStack
+from tubame.builtin.widgets import Button, TextArea, TextField
+from tubame.core import (
     App,
-    Button,
     Color,
     ControlState,
     Done,
@@ -13,17 +14,13 @@ from tubame import (
     KeyCode,
     Mouse,
     MouseButton,
-    Overlay,
     PressableRows,
     ScrollView,
     Size,
     State,
     Step,
     Text,
-    TextArea,
-    TextField,
     View,
-    VStack,
     none,
     request_focus,
 )

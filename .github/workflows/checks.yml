@@ -58,7 +58,7 @@ jobs:
           uv pip install --no-deps --python "$work/env/bin/python" "$work"/dist/*.whl
           "$work/env/bin/python" "$work/tutorial/check_counter.py"
           mkdir "$work/examples"
-          for app in counter gallery pulse review workbench; do
+          for app in counter gallery pulse; do
             cp -R "examples/$app/src/$app" "$work/examples/"
           done
           awk '/^```python$/ {code=1; next} /^```$/ {code=0; next} code' docs/users/api.md > "$work/guide.py"
@@ -66,8 +66,9 @@ jobs:
           cat >> "$work/guide.py" <<'PY'
 
           from typing import assert_type
-          from tubame import Command, Grid, Group, HStack, ZStack, batch
-          from tubame.layout import Stack
+          from tubame.builtin.layout import Grid, HStack, ZStack
+          from tubame.core import Command, Group, batch
+          from tubame.core.layout import Stack
           assert_type(VStack(), View[Never])
           assert_type(HStack(), View[Never])
           assert_type(ZStack(), View[Never])
@@ -75,40 +76,35 @@ jobs:
           assert_type(Group(Stack("y")), View[Never])
           assert_type(batch(), Command[Never])
           PY
+          uv build --wheel examples/gitstage --out-dir "$work/apps"
           cd "$work"
           env/bin/python guide.py
           env/bin/python - <<'PY'
           from importlib.metadata import requires
           from pathlib import Path
           import tubame
+          from tubame import core
+          from tubame.builtin.layout import VStack
           from examples.counter.main import Model, app
           from examples.gallery.main import application as gallery, PAGES
-          from examples.review.main import application as review, git, Marks
           from examples.pulse.main import application as pulse
-          from examples.workbench.main import author, browser, table, report
           from dataclasses import replace
 
-          assert tubame.VStack().is_passive and not hasattr(tubame, "Divider")
-          assert tubame.RichText("OK").plain == "OK"
+          assert VStack().is_passive and not hasattr(tubame, "Divider")
+          assert core.RichText("OK").plain == "OK"
           assert not requires("tubame")
           assert Path(tubame.__file__).with_name("py.typed").is_file()
           state = app.start()
           for key in ("\r", "\t", "\t"):
               state, _ = app.key(state, key)
           assert state.focus == ("ok",)
-          assert app.key(state, "\r") == tubame.Done(Model(1))
+          assert app.key(state, "\r") == core.Done(Model(1))
           guide = gallery()
           for index in range(len(PAGES)):
               snapshot = guide.snapshot(replace(guide.initial, page=index))
-              assert snapshot.cells(tubame.Size(80, 24))
-          change = git.Hunk("one", "Working", "demo", "Edit", ("-old", "+new"), 1, 1)
-          demo = review(Path.cwd(), git.Snapshot("main", (change,)), Marks(), tubame.Theme())
-          assert demo.start().cells(tubame.Size(100, 24))
-          root = Path("examples/workbench")
-          assert browser(root).start().focus == ("query",)
-          data = table.application((root / "cities.csv").read_text().splitlines())
-          assert author(report("Cities", data.initial)).start().focus == ("source",)
-          assert pulse(root, Path("examples/pulse/sample.log.txt")).start().cells(tubame.Size(80,24))
+              assert snapshot.cells(core.Size(80, 24))
+          root = Path("examples/pulse")
+          assert pulse(root, Path("examples/pulse/sample.log.txt")).start().cells(core.Size(80,24))
           PY
           echo '{"typeCheckingMode":"strict","include":["guide.py","examples","tutorial"]}' > pyrightconfig.json
           "$GITHUB_WORKSPACE/.venv/bin/pyright" --pythonpath "$work/env/bin/python" -p .
@@ -118,6 +114,23 @@ jobs:
           from pathlib import Path
           report = json.loads(Path("api.json").read_text())["typeCompleteness"]
           assert Path(report["packageRootDirectory"]).resolve().is_relative_to(Path("env").resolve())
-          assert {item["name"] for item in report["modules"]} == {"tubame", "tubame.layout", "tubame.style", "tubame.testing"}
+          assert {item["name"] for item in report["modules"]} == {
+              "tubame", "tubame.core", "tubame.core.layout", "tubame.core.style", "tubame.testing",
+              "tubame.builtin", "tubame.builtin.widgets", "tubame.builtin.content", "tubame.builtin.layout",
+              "tubame.builtin.selection", "tubame.builtin.shortcuts", "tubame.builtin.effects",
+          }
           assert report["completenessScore"] == 1
+          PY
+          uv pip install --no-deps --python env/bin/python apps/*.whl
+          env/bin/python -m gitstage --help
+          git init -q demo
+          env/bin/python - <<'PY'
+          from pathlib import Path
+          from gitstage.main import application, load
+          from tubame.core import Size, Theme
+
+          repo = Path("demo").resolve()
+          (repo / "hello.txt").write_text("hello")
+          state = application(repo, *load(repo), Theme()).start()
+          assert "hello.txt" in "\n".join(state.lines(Size(100, 24)))
           PY

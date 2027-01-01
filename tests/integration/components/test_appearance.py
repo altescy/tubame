@@ -4,46 +4,47 @@ from dataclasses import replace
 
 import pytest
 
-from tubame import (
-    App,
-    Border,
+from tubame.builtin.content import Markdown, Spinner
+from tubame.builtin.layout import VStack
+from tubame.builtin.widgets import (
     Button,
     ButtonVariant,
     Checkbox,
     Choice,
-    Color,
     Dialog,
-    Done,
-    FocusGroup,
-    FullScreen,
-    Inline,
     ListView,
-    Markdown,
-    Palette,
     Panel,
-    Pressable,
-    PressableRows,
     ProgressBar,
     RadioGroup,
     Rule,
     Select,
-    Size,
-    Spinner,
-    Style,
     Switch,
-    Symbols,
     Tabs,
-    Text,
     TextField,
+)
+from tubame.core import (
+    App,
+    Border,
+    Color,
+    Done,
+    FocusGroup,
+    FullScreen,
+    Inline,
+    Palette,
+    Pressable,
+    PressableRows,
+    Size,
+    Style,
+    Symbols,
+    Text,
     Theme,
     Themed,
     View,
-    VStack,
     none,
 )
-from tubame._app import Renderer
-from tubame._terminal.ansi import encode
-from tubame.style import ColorDepth
+from tubame.core._app import Renderer
+from tubame.core._terminal.ansi import encode
+from tubame.core.style import ColorDepth
 
 
 @pytest.mark.parametrize("mode", [FullScreen(), Inline(keep=False)])

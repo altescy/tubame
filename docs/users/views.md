@@ -17,13 +17,13 @@ All three use the same `PressableRows` primitive available to custom views.
 Keep row and cell builders pure: projection can skip them or call them repeatedly.
 `Dialog` and `Alert` use the same focus and message routing as other views.
 See the [component contract](../developers/specification.md#9-components) and the
-[CSV viewer](../../examples/workbench/README.md) for a working application.
+[Gallery collections](../../examples/gallery/src/gallery/pages.py) for a working application.
 
 A custom control can use the same public API as the built-in components:
 
 ```python
 from typing import Never
-from tubame import ControlState, KeyCode, Pressable, Text, View
+from tubame.core import ControlState, KeyCode, Pressable, Text, View
 
 
 def rating(value: int) -> View[int]:
@@ -46,7 +46,7 @@ For a custom list with one activation target per item, `PressableRows`
 indexes the keys up front. The builder controls both focus states:
 
 ```python
-from tubame import FocusGroup, PressableRows, ScrollView, Text, View
+from tubame.core import FocusGroup, PressableRows, ScrollView, Text, View
 
 
 def files(names: tuple[str, ...]) -> View[str]:
@@ -67,7 +67,9 @@ for items containing several controls.
 ## Advanced content
 
 ```python
-from tubame import Code, JSON, Markdown, RichText, Sparkline, Style, Text, VStack
+from tubame.builtin.content import Code, JSON, Markdown, Sparkline
+from tubame.builtin.layout import VStack
+from tubame.core import RichText, Style, Text
 
 title = RichText("Build: passed").styled(Style(bold=True), 7)
 report = VStack(
@@ -89,7 +91,9 @@ The [log watcher](../../examples/pulse/README.md) combines `LogView`,
 ## Responsive layout
 
 ```python
-from tubame import Alignment, Grid, Overlay, Panel, Text
+from tubame.builtin.layout import Grid, Overlay
+from tubame.builtin.widgets import Panel
+from tubame.core import Alignment, Text
 
 summary = Grid(
     Panel(Text("12 passed").expand(alignment=Alignment.center), title="Tests"),
@@ -116,7 +120,9 @@ A `Style` describes local overrides. Colors can be literal or selected from a
 theme. A `Span` overrides its parent for just part of a line. For example:
 
 ```python
-from tubame import Badge, HStack, Palette, Panel, ProgressBar, Spacer, Span, Style, Text, VStack
+from tubame.builtin.layout import HStack, VStack
+from tubame.builtin.widgets import Badge, Panel, ProgressBar
+from tubame.core import Palette, Spacer, Span, Style, Text
 
 card = Panel(
     VStack(

@@ -6,11 +6,10 @@ from collections.abc import Callable
 from pathlib import Path
 from typing import TypedDict
 
-from examples.review.src.review import main as review_main
-
 from .cases import Config
 from .measure import allocations, fingerprint, metadata
 from .replay import Trace, prepare_traces
+from .review import main as review_main
 
 
 class Sample(TypedDict):

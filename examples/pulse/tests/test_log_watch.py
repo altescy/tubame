@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from tubame import Done, Size
+from tubame.core import Done, Size
 
 from pulse.log_watch import WINDOW, Action, application, read_batch, severity
 

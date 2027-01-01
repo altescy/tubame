@@ -12,6 +12,23 @@ compatibility. Remove redundant paths when improving a contract. Update
 the specification, application examples, tests and [API guide](docs/users/api.md)
 together. Include a test that distinguishes the intended behavior.
 
+## Keeping examples focused
+
+Use Gallery for individual controls and small workflows. Extend Counter,
+Pulse or Gitstage when their existing use case fits. A new project needs a
+distinct user goal, an entry in the [examples guide](examples/README.md)
+and a matching change to the example contract and installed-wheel checks.
+Keep synthetic workloads in benchmarks.
+
+## Choosing a layer
+
+Start with an example and try the public API. Put reusable compositions in
+`tubame.builtin` following the [placement table](docs/developers/implementation.md#module-ownership).
+Import only public names across feature boundaries. Keep `tubame.core` independent
+of all standard components. Document a missing general capability and demonstrate
+it in a custom component before extending Core. Keep both namespace entry points
+free of aliases. Update the public import index and contract tests together.
+
 ## Code conventions
 
 - Target Python 3.13. Keep Tubame's `project.dependencies` empty. Build and development

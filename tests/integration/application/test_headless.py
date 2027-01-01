@@ -1,5 +1,5 @@
 from tests.integration.terminal.apps.picker_app import Edited, InPicker, Picker, Result, app
-from tubame import Done, Size
+from tubame.core import Done, Size
 
 
 def test_picker_replay() -> None:

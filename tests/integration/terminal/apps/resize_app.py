@@ -2,7 +2,9 @@
 
 import sys
 
-from tubame import App, Button, Color, Done, FullScreen, Inline, Rule, Text, Theme, View, VStack
+from tubame.builtin.layout import VStack
+from tubame.builtin.widgets import Button, Rule
+from tubame.core import App, Color, Done, FullScreen, Inline, Text, Theme, View
 
 
 def view(_: int) -> View[int]:

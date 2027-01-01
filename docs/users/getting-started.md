@@ -15,7 +15,6 @@ Use a UTF-8 terminal on macOS or Linux. From a checkout with [uv](https://docs.a
 uv sync --frozen
 uv run --project examples/gallery --frozen python -m gallery
 uv run --project examples/counter --frozen python -m counter
-uv run --project examples/review --frozen python -m review
 ```
 
 Start with the [Gallery](../../examples/gallery/README.md). Press Down and Enter
@@ -25,9 +24,9 @@ Choose **Preferences** to compare focus, selection and spacing. Ctrl+K
 toggles compact controls. Escape exits.
 
 Read [Counter](../../examples/counter/README.md) for the update loop.
-Use [Review](../../examples/review/README.md) to inspect local Git changes.
-Press Space to check a hunk, `f` to flag it, `r` to reload after editing,
-and `q` to save progress. Add `--staged` for a pre-commit pass.
+For a custom interface, open **Workflows → Checklist** in Gallery and press
+`a`. Compare [the Core-only editor](../../examples/gallery/src/gallery/checklist.py)
+with [the standard route form](../../examples/gallery/src/gallery/trip.py).
 See the [examples index](../../examples/README.md) for controls and source links.
 
 Tubame targets xterm-compatible terminals and adapts to live size changes.
@@ -50,7 +49,9 @@ Run it with `python counter.py` in an environment with Tubame installed.
 from dataclasses import dataclass, replace
 from typing import assert_never
 
-from tubame import App, Button, Done, HStack, Inline, Text, Transition, View, none
+from tubame.builtin.layout import HStack
+from tubame.builtin.widgets import Button
+from tubame.core import App, Done, Inline, Text, Transition, View, none
 
 
 @dataclass(frozen=True)
@@ -110,7 +111,7 @@ the same counter without a terminal. Save this as `check_counter.py` next to
 
 ```python
 from counter import app
-from tubame import KeyCode
+from tubame.core import KeyCode
 from tubame.testing import Pilot
 
 screen = Pilot(app)

@@ -6,9 +6,11 @@ from typing import assert_type
 
 import pytest
 
-from tubame import (
+from tubame.builtin.effects import every
+from tubame.builtin.layout import VStack
+from tubame.builtin.widgets import Button, TextField
+from tubame.core import (
     App,
-    Button,
     Done,
     FullScreen,
     Inline,
@@ -21,13 +23,10 @@ from tubame import (
     State,
     Subscription,
     Text,
-    TextField,
     Transition,
-    VStack,
     batch,
     cancel,
     cancel_scope,
-    every,
     none,
     stream,
     task,
@@ -223,7 +222,8 @@ def test_cancelled_await_consumes_only_the_running_job() -> None:
 def test_focus_diagnostic_is_bounded_without_building_lazy_rows() -> None:
     from typing import Never
 
-    from tubame import ListView, View
+    from tubame.builtin.widgets import ListView
+    from tubame.core import View
 
     def unexpected(_: int) -> View[Never]:
         raise AssertionError("focus lookup must not build labels")

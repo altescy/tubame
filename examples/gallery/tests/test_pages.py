@@ -1,12 +1,12 @@
 from dataclasses import replace
 
 import pytest
-from tubame import Done, Key, KeyCode, Size
+from tubame.core import Done, Key, KeyCode, Size
 from tubame.testing import Pilot
 
 from gallery.guide import GUIDES, PAGES
 from gallery.main import THEMES, Action, Page, application, subscriptions
-from gallery.pages import Draft, Pick, Preference
+from gallery.pages import Draft, Pick, Preference, workflows
 
 
 @pytest.mark.parametrize("width", [40, 80, 120, 160])
@@ -26,7 +26,8 @@ def test_live_and_source(width: int) -> None:
         source = app.send(state, Action.CODE)
         assert not isinstance(source, Done)
         assert not subscriptions(source[0].model)
-        assert "def " + page.__name__ in "\n".join(source[0].lines(size))
+        name = "task_editor" if page is workflows else page.__name__
+        assert "def " + name in "\n".join(source[0].lines(size))
 
 
 def test_events_and_subscription_ownership() -> None:

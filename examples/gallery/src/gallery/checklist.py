@@ -5,23 +5,28 @@ from dataclasses import dataclass, replace
 from enum import Enum, auto
 from typing import Never, assert_never
 
-from tubame import (
+from tubame.core import (
     App,
     ControlState,
     Done,
+    EditableText,
     FocusGroup,
     FullScreen,
+    Group,
     Inline,
     Key,
     KeyCode,
+    Pressable,
     PressableRows,
     ScrollView,
+    Style,
     Text,
     Transition,
     View,
-    VStack,
     none,
+    request_focus,
 )
+from tubame.core.layout import Stack
 
 
 @dataclass(frozen=True, slots=True)
@@ -36,6 +41,7 @@ class Model:
     tasks: tuple[Task, ...]
     checked: frozenset[str] = frozenset()
     expanded: frozenset[str] = frozenset()
+    draft: str | None = None
 
 
 @dataclass(frozen=True, slots=True)
@@ -49,12 +55,20 @@ class Details:
     show: bool
 
 
+@dataclass(frozen=True, slots=True)
+class Draft:
+    title: str
+
+
 class Action(Enum):
+    ADD = auto()
+    SAVE = auto()
+    CANCEL = auto()
     REVERSE = auto()
     FINISH = auto()
 
 
-type Msg = Toggle | Details | Action
+type Msg = Toggle | Details | Draft | Action
 
 
 def update(model: Model, msg: Msg) -> Transition[Model, Msg]:
@@ -64,6 +78,18 @@ def update(model: Model, msg: Msg) -> Transition[Model, Msg]:
         case Details(id, show):
             expanded = model.expanded | {id} if show else model.expanded - {id}
             return replace(model, expanded=expanded), none()
+        case Action.ADD:
+            return replace(model, draft=""), request_focus("title")
+        case Draft(title):
+            return replace(model, draft=title), none()
+        case Action.CANCEL:
+            return replace(model, draft=None), none()
+        case Action.SAVE:
+            title = (model.draft or "").strip()
+            if not title:
+                return model, request_focus("title")
+            task = Task(f"new-{len(model.tasks)}", title)
+            return replace(model, tasks=(*model.tasks, task), draft=None), request_focus("tasks", task.id)
         case Action.REVERSE:
             return replace(model, tasks=model.tasks[::-1]), none()
         case Action.FINISH:
@@ -80,7 +106,7 @@ def task_rows(model: Model) -> View[Toggle | Details]:
         mark = marks.checked if task.id in model.checked else marks.unchecked
         label = Text(control.theme.marker(control.focused) + f"{mark} {task.title}")
         if task.id in model.expanded:
-            return VStack(label, Text(control.theme.marker(False) + "  " + task.note).dim()).expand()
+            return Group(Stack("y"), label, Text(control.theme.marker(False) + "  " + task.note).dim()).expand()
         return label.expand()
 
     def shortcuts(task: Task) -> dict[Key, Details]:
@@ -98,13 +124,33 @@ def task_rows(model: Model) -> View[Toggle | Details]:
     return FocusGroup("tasks", ScrollView(rows, height=5))
 
 
-def view(model: Model) -> View[Msg]:
+def task_editor(draft: str) -> View[Draft | Action]:
+    """Pair a plain editor with a button that shows focus even without color."""
+    field = EditableText("title", draft, label="Task: ", on_change=Draft)
+    save = Pressable(
+        "save",
+        lambda state: Text("[ Add ]" if state.focused else "  Add  ").bold(),
+        on_press=Action.SAVE,
+    ).disabled(not draft.strip())
     return (
-        VStack(
-            Text(f"Release checklist: {len(model.checked)}/{len(model.tasks)}").bold(),
+        Group(Stack("x", gap=1), field.style(focused=Style(bold=True)), save)
+        .bind(KeyCode.ENTER, Action.SAVE)
+        .bind(KeyCode.ESCAPE, Action.CANCEL)
+    )
+
+
+def view(model: Model) -> View[Msg]:
+    title = Text(f"Release checklist: {len(model.checked)}/{len(model.tasks)}").bold()
+    if model.draft is not None:
+        return Group(Stack("y"), title, task_editor(model.draft), Text("Enter: add   Esc: cancel").dim())
+    return (
+        Group(
+            Stack("y"),
+            title,
             task_rows(model),
-            Text("Up/Down: move   Space: check   Left/Right: notes   r: reverse   q: finish").dim(),
+            Text("Up/Down: move   Space: check   ←/→: notes   a: add   r: reverse   q: finish").dim(),
         )
+        .bind("a", Action.ADD)
         .bind("r", Action.REVERSE)
         .bind("q", Action.FINISH)
         .bind(KeyCode.ESCAPE, Action.FINISH)

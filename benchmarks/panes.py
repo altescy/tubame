@@ -1,6 +1,6 @@
 """Interactive panes with overlapping height probes and chained bindings."""
 
-from tubame import (
+from tubame.core import (
     App,
     Child,
     Done,

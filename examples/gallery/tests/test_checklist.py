@@ -1,6 +1,7 @@
 from typing import assert_type
 
-from tubame import App, Done, FullScreen, Inline, Key, KeyCode, Mouse, MouseButton, Size, View, VStack, none
+from tubame.builtin.layout import VStack
+from tubame.core import App, Done, FullScreen, Inline, Key, KeyCode, Mouse, MouseButton, Size, View, none
 
 from gallery.checklist import Details, Model, Toggle, app, task_rows
 
@@ -46,3 +47,24 @@ def test_custom_tasks_embed_with_independent_focus_and_messages() -> None:
         size = state.size(mode, 80, 16)
         assert state.hit_test(size, 0, 8) == state.focus
     assert host.key(state, " ") == Done(model)
+
+
+def test_add_task_edit_cancel_and_focus() -> None:
+    from tubame.testing import Pilot
+
+    pilot = Pilot(app)
+    pilot.press("a")
+    pilot.expect_focus("title")
+    pilot.expect_text("Task: _")
+    pilot.press("\r")
+    pilot.expect_focus("title")
+    pilot.paste("Plan 日本")
+    pilot.press(KeyCode.TAB)
+    pilot.expect_text("[ Add ]")
+    pilot.press("\r")
+    pilot.expect_focus("tasks", "new-6")
+    pilot.expect_text("Plan 日本")
+    pilot.press(" ", "r", "a", "q", KeyCode.ESCAPE)
+    assert pilot.state.model.checked == {"new-6"}
+    assert len(pilot.state.model.tasks) == 7
+    assert pilot.state.model.draft is None

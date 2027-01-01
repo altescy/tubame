@@ -40,9 +40,9 @@ There are three independent questions:
 
 ### 1. Work ownership is the first design change
 
-[`Command.map`](../../src/tubame/_command.py) and
-[`Subscription.map`](../../src/tubame/_subscription.py) preserve keys.
-[`Work`](../../src/tubame/_work.py) maintains separate session-wide tables
+[`Command.map`](../../src/tubame/core/_command.py) and
+[`Subscription.map`](../../src/tubame/core/_subscription.py) preserve keys.
+[`Work`](../../src/tubame/core/_work.py) maintains separate session-wide tables
 for jobs and sources. Within each table a string key identifies one owner.
 
 | Experiment on the current scheduler | Observation |
@@ -90,11 +90,11 @@ failure propagation in the runtime.
 
 ### 2. Make focus changes explicit
 
-[`App.send`](../../src/tubame/_app.py) compares requests derived from the old
+[`App.send`](../../src/tubame/core/_app.py) compares requests derived from the old
 and new model. Unchanged requests correctly leave Tab navigation alone.
 After a user moves from A to B, the same model request for A cannot ask
 again. A changed request can also override modal restoration. One saved
-path and the modal boolean in [`Routes`](../../src/tubame/_view/routing.py)
+path and the modal boolean in [`Routes`](../../src/tubame/core/_view/routing.py)
 cannot distinguish all layers.
 
 | Sequence | Current result |
@@ -178,7 +178,7 @@ must preserve type inference without casts and allow a view-only child.
 
 ### 5. Preserve the session and tighten implementation boundaries
 
-[`drive`](../../src/tubame/_runtime.py) serializes messages and owns tasks.
+[`drive`](../../src/tubame/core/_runtime.py) serializes messages and owns tasks.
 Keep one driver for inline and full-screen modes. Keep terminal reservation,
 resize recovery, escape decoding, color reduction and scrollback in the
 terminal layer. Preserve the distinction between headless snapshots and a

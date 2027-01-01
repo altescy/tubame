@@ -5,22 +5,10 @@ import sys
 from dataclasses import dataclass, replace
 from typing import assert_never
 
-from tubame import (
-    App,
-    Button,
-    Command,
-    Done,
-    ForEach,
-    FullScreen,
-    Inline,
-    Text,
-    TextField,
-    Transition,
-    View,
-    VStack,
-    attempt,
-    none,
-)
+from tubame.builtin.effects import attempt
+from tubame.builtin.layout import ForEach, VStack
+from tubame.builtin.widgets import Button, TextField
+from tubame.core import App, Command, Done, FullScreen, Inline, Text, Transition, View, none
 
 
 @dataclass(frozen=True)

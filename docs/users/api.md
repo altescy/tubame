@@ -1,34 +1,91 @@
 # Public API guide
 
-Use Python 3.13 or later and import application code from `tubame`.
-The [specification](../developers/specification.md) defines behavior. Examples follow the
-current development API.
+Use Python 3.13 or later. The [specification](../developers/specification.md)
+defines behavior. Examples follow the current development API.
 
 ## Supported imports
 
-The four modules below define the supported import paths. Each publishes
-its names in `__all__`. Internal modules can move between releases.
-Import `App` from `tubame`, for example. Use the factories for `View`,
-`Command` and `Subscription`, and obtain `State` from the application.
+`tubame.core` provides the primitives needed to build and run an application.
+`tubame.builtin` groups standard implementations by feature. Import each
+feature directly. `tubame` and `tubame.builtin` are namespace entry points
+with no convenience exports. Each module in the index declares `__all__`.
 
-### Exports from `tubame`
+### Core
 
-| Area | Names |
+| Area | Names exported by `tubame.core` |
 | --- | --- |
 | Application | `App`, `Done`, `FullScreen`, `Inline`, `State`, `Step`, `Transition` |
 | Input | `FocusPath`, `Input`, `Key`, `KeyCode`, `Mouse`, `MouseButton`, `Paste` |
-| Effects | `Command`, `Subscription`, `attempt`, `batch`, `cancel`, `cancel_scope`, `every`, `none`, `request_focus`, `request_scroll`, `stream`, `task` |
+| Effects | `Command`, `Subscription`, `batch`, `cancel`, `cancel_scope`, `none`, `request_focus`, `request_scroll`, `stream`, `task` |
 | Geometry | `Alignment`, `Child`, `Layout`, `Plan`, `Proposal`, `Size`, `Slot` |
-| Presentation | `Border`, `ButtonVariant`, `Cell`, `Color`, `ColorDepth`, `Frame`, `Paint`, `Palette`, `ResolvedStyle`, `RichText`, `Row`, `Span`, `Style`, `Symbols`, `Theme` |
-| Composition | `FocusGroup`, `ForEach`, `Form`, `Grid`, `Group`, `HStack`, `LazyVStack`, `Overlay`, `Scope`, `ScrollView`, `Spacer`, `VStack`, `View`, `ZStack` |
-| Text and activation | `Button`, `ControlState`, `EditableText`, `Field`, `FlexibleText`, `Pressable`, `PressableRows`, `Text`, `TextArea`, `TextField`, `Themed` |
-| Choices and collections | `Checkbox`, `Choice`, `Column`, `ListView`, `RadioGroup`, `Select`, `Switch`, `Table`, `Tabs`, `Tree`, `TreeNode` |
-| Decoration and dialogs | `Alert`, `Badge`, `Dialog`, `Panel`, `ProgressBar`, `Rule` |
-| Content | `BarChart`, `Code`, `Highlighter`, `JSON`, `Link`, `LogView`, `Markdown`, `MarkdownParser`, `Pretty`, `Sparkline`, `Spinner` |
+| Presentation | `Border`, `Cell`, `Color`, `ColorDepth`, `Frame`, `Paint`, `Palette`, `ResolvedStyle`, `RichText`, `Row`, `Span`, `Style`, `Symbols`, `Theme` |
+| Composition | `FocusGroup`, `Group`, `LazyVStack`, `LogView`, `Scope`, `ScrollView`, `Spacer`, `View` |
+| Text and activation | `ControlState`, `EditableText`, `FlexibleText`, `Pressable`, `PressableRows`, `Text`, `Themed` |
 
-### Testing
+`tubame.core.layout` exports the geometry names above plus `Layers`, `Stack`,
+`Tracks`, `cap`, `expand`, `frame` and `padding`. `tubame.core.style` exports
+the presentation names above. Shared names refer to the same objects.
 
-`tubame.testing` exports [`Pilot`](#test-an-application-without-a-terminal) for test code.
+### Builtin and testing
+
+| Import from | Names |
+| --- | --- |
+| `tubame.builtin.layout` | `FitRow`, `ForEach`, `Grid`, `HStack`, `Overlay`, `Split`, `VStack`, `ZStack` |
+| `tubame.builtin.widgets` | `Alert`, `Badge`, `Button`, `ButtonVariant`, `Checkbox`, `Choice`, `Column`, `Dialog`, `Field`, `Form`, `ListView`, `Panel`, `ProgressBar`, `RadioGroup`, `Rule`, `Select`, `Switch`, `Table`, `Tabs`, `TextArea`, `TextField`, `Tree`, `TreeNode` |
+| `tubame.builtin.content` | `BarChart`, `Code`, `Highlighter`, `JSON`, `Link`, `Markdown`, `MarkdownParser`, `Pretty`, `Sparkline`, `Spinner` |
+| `tubame.builtin.effects` | `attempt`, `every` |
+| `tubame.builtin.selection` | `move_selection`, `reconcile_selection` |
+| `tubame.builtin.shortcuts` | `Binding`, `Keymap`, `ShortcutBar` |
+| `tubame.testing` | [`Pilot`](#test-an-application-without-a-terminal) |
+
+### Combining standard helpers with custom views
+
+These helpers use the public API and have no role in dispatch or rendering
+unless an application chooses them. They can be replaced independently.
+
+```python
+from tubame.builtin.layout import Split, VStack
+from tubame.core import Group, Text
+from tubame.builtin.shortcuts import Binding, Keymap, ShortcutBar
+
+keys = Keymap(Binding("j", "down", 1), Binding("k", "up", -1))
+panes = Group(Split("x", (1, 2)), Text("Index"), Text("Preview"))
+screen = VStack(keys.bind(panes), ShortcutBar(*keys.hints))
+```
+
+- `Binding(key, label, message, display=None)` accepts a string, `KeyCode`
+  or `Key`. Empty labels omit a hint. `Keymap(*bindings)` rejects duplicate
+  normalized keys. `keys.bind(view, priority=False)` delegates to `View.bind`.
+  Build maps for the current context; the view still determines input scope.
+- `keys.hints` is an ordered tuple of plain key/label pairs. Use it for
+  custom help, or pass any pairs to the passive `ShortcutBar`. For a different
+  appearance use `Group(FitRow(gap=1, keep_last=True), *views)` with your own
+  single-line passive views. It skips whole items that do not fit, reserving
+  the last item if it fits. `FitRow` defaults to zero gap and no reservation;
+  `ShortcutBar` defaults to three cells and reserves the last pair.
+- `Split("x" | "y", weights=(1, 1), minimum=0, maximum=None,
+  collapse_below=0, keep=0)` places two children. Bounds apply to the first.
+  On an unbounded axis it uses natural lengths. `sizes(cells)` returns just
+  the allocation for use inside another layout. Clipping a pane to zero
+  does not deactivate bindings. The application controls focus and input.
+- `move_selection(keys, selected, delta, wrap=False)` clamps movement unless
+  `wrap=True` (keyword only). `reconcile_selection(old, new, selected)` keeps
+  the key or its former position, clamped. Use unique non-`None` keys.
+  Missing selections default to the first key; empty lists return `None`.
+  Both functions leave the model and focus unchanged.
+
+The same keymap also works with a vertical legend and a single pane.
+Here the application chooses both the text and its placement:
+
+```python
+legend = VStack(*(Text(f"{label} [{key}]") for key, label in keys.hints))
+screen = keys.bind(VStack(Text("Preview"), legend))
+```
+
+The [Gitstage footer](../../examples/gitstage/src/gitstage/view.py)
+uses its own styles with `FitRow`. Its [workspace layout](../../examples/gitstage/src/gitstage/layout.py)
+combines one width calculation from `Split` with application-specific
+panel heights. Custom layouts can also implement `Layout` directly.
 
 ### Choosing arguments
 
@@ -37,7 +94,7 @@ and `Key` for modifiers. The same notation works with `app.key` and
 `screen.press`. For example:
 
 ```python
-from tubame import Key, KeyCode, Text
+from tubame.core import Key, KeyCode, Text
 
 help_panel = Text("Help").bind("q", "close").bind(KeyCode.ESCAPE, "close").bind(Key("r", ctrl=True), "refresh")
 ```
@@ -53,11 +110,6 @@ Pass options by name, as in `Inline(height=4, keep=False)`,
 Use the corresponding view modifiers when wrapping an existing view.
 
 ### Layout and style
-
-`tubame.layout` exports the geometry names above plus
-`Layers`, `Stack`, `Tracks`, `cap`, `expand`, `frame` and `padding`.
-`tubame.style` exports the presentation names above. Shared names refer
-to the same objects. In pre-v0.14 code, replace `Divider()` with `Rule()`.
 
 Empty `HStack`, `VStack`, `ZStack`, `Grid` and `Group(layout)` expressions
 infer `View[Never]`. `batch()` infers `Command[Never]`. A typed iterable
@@ -172,7 +224,7 @@ and editor selection intact, even when they leave the visible area.
 
 ```python
 from typing import Never
-from tubame import LazyVStack, ScrollView, Text, View, request_scroll
+from tubame.core import LazyVStack, ScrollView, Text, View, request_scroll
 
 
 def preview(lines: tuple[str, ...]) -> View[Never]:
@@ -194,10 +246,21 @@ Only entries intersecting the viewport are rendered. Constructing a new
 view still indexes the retained history. For a long-running stream, bound
 the model history and optionally use `limit=200` to retain only the latest
 200 entries before wrapping. See [Pulse](../../examples/pulse/src/pulse/log_watch.py)
-for a live example and [Review](../../examples/review/src/review/view.py) for a file
+for a live example and [Gitstage](../../examples/gitstage/src/gitstage/layout.py) for a file
 list next to a separately scrollable, read-only patch.
 
 ## Build and test a custom control
+
+Compare two Gallery workflows. [Route](../../examples/gallery/src/gallery/trip.py)
+uses `TextField` and `Button` with standard focus cues. In
+[Checklist](../../examples/gallery/src/gallery/checklist.py) press `a` to see
+a short editor built from Core alone. `Group(Stack("x", gap=1), ...)` places
+the field next to a `Pressable`. `EditableText` draws its literal label
+without a focus marker or automatic underline. Pass a pure label builder
+such as `label=lambda state: "> " if state.focused else "  "` for a
+focus-dependent prefix. Use `.style(focused=...)` for emphasis. The
+framework still handles selection, cursor movement and mouse placement.
+
 
 This example runs without a terminal. Each pane emits local task IDs.
 `scope` gives the two copies independent paths. `map` adds the pane
@@ -206,7 +269,8 @@ name to the message.
 ```python
 from typing import Never
 
-from tubame import App, ControlState, Done, FocusPath, KeyCode, PressableRows, ScrollView, Text, View, VStack
+from tubame.builtin.layout import VStack
+from tubame.core import App, ControlState, Done, FocusPath, KeyCode, PressableRows, ScrollView, Text, View
 
 type Pick = tuple[str, str]
 
@@ -276,7 +340,8 @@ any view and keeps its ID. For example, this form has two paths:
 from dataclasses import dataclass, replace
 from enum import Enum, auto
 
-from tubame import App, Button, Done, Field, Form, TextField, Transition, View, none, request_focus
+from tubame.builtin.widgets import Button, Field, Form, TextField
+from tubame.core import App, Done, Transition, View, none, request_focus
 
 
 @dataclass(frozen=True)
@@ -335,7 +400,8 @@ decides whether activating a row opens it, replaces a selection or toggles
 membership. This example lets the user mark several cities with Enter:
 
 ```python
-from tubame import App, ListView, Text, Transition, View, none
+from tubame.builtin.widgets import ListView
+from tubame.core import App, Text, Transition, View, none
 
 
 def city_list(marked: frozenset[str]) -> View[str]:
@@ -371,8 +437,7 @@ for disclosure and Enter for activation. An `empty` view is passive;
 put actions such as clearing a filter outside the collection.
 
 Try [Gallery's Collections page](../../examples/gallery/src/gallery/pages.py) to see
-the same selection in three controls. The [CSV viewer](../../examples/workbench/src/workbench/csv_viewer.py)
-keeps its table header visible when a filter matches no rows.
+the same selection in three controls.
 
 ## Reuse a child with asynchronous work
 
@@ -382,7 +447,9 @@ The parent owns the child model and decides what a child's `Done` means.
 ```python
 from dataclasses import dataclass
 
-from tubame import Button, Scope, every, request_focus
+from tubame.builtin.effects import every
+from tubame.builtin.widgets import Button
+from tubame.core import Scope, request_focus
 
 
 @dataclass(frozen=True)
@@ -408,7 +475,7 @@ A second counter can use the same local ID and timer key. Apply the scope
 once at each boundary: `left(child)` applies
 `child.scope(left.name).map(left.lift)`. A `FocusGroup` already prefixes
 paths, so use `FocusGroup(left.name, child_view.map(left.lift), modal=True)`
-for a modal child. See [Workbench](../../examples/workbench/src/workbench/main.py).
+for a modal child.
 
 For fixed children with distinct message wrappers, a constructor can be
 the lift. [Pulse](../../examples/pulse/src/pulse/main.py) defines `HOST = Scope("host", Host)`
@@ -484,9 +551,8 @@ emphasize a container while it or any active descendant owns focus.
 appearance. Keep a text cue for terminals with styling disabled. Set
 `Theme(selection=Color.blue, on_selection=Color.white)` for selected text.
 
-The [draft editor](../../examples/workbench/src/workbench/markdown_editor.py) uses `Markdown` with
-a custom `code_block(source, language)` function. It returns a passive
-`Code` view with line numbers and a highlighted first line. To show a
+Pass a custom `code_block(source, language)` function to `Markdown` to
+render fenced blocks as passive views. To show a
 source excerpt, use `Code(source, language="py", line_numbers=True,
 start_line=40, highlight_lines=(41, 42))`. The numbers identify logical
 source lines even when they wrap.
@@ -516,7 +582,8 @@ want to compare two immutable snapshots. This test uses only the standard
 library and Tubame:
 
 ```python
-from tubame import App, Done, Form, Key, KeyCode, TextField, none
+from tubame.builtin.widgets import Form, TextField
+from tubame.core import App, Done, Key, KeyCode, none
 from tubame.testing import Pilot
 
 
@@ -551,7 +618,7 @@ usable layout size. Inspect `screen.lines` for exact padding or
 `expect_focus()` checks for no focus. Assertion failures show numbered rows,
 layout size, focus, cursor, selection and completion status. Use synthetic
 data if test output will be shared. See the [form test](../../examples/gallery/tests/test_trip.py)
-and [Review navigation](../../examples/review/tests/test_review.py).
+and [Checklist navigation](../../examples/gallery/tests/test_checklist.py).
 
 ### Control asynchronous results
 
@@ -560,7 +627,8 @@ without waiting for I/O, supply the message your **parent** update receives.
 For a local job named `load` under a child named `search`:
 
 ```python
-from tubame import App, Button, KeyCode, Scope, Text, Transition, View, none, task
+from tubame.builtin.widgets import Button
+from tubame.core import App, KeyCode, Scope, Text, Transition, View, none, task
 from tubame.testing import Pilot
 
 
@@ -623,8 +691,8 @@ keys when both must remain active.
 
 ## Extension boundaries
 
-Application imports use the root package. `tubame.style` re-exports the
-style values, and `tubame.layout` also exposes layout policies. Use
+Import primitives from `tubame.core`. `tubame.core.style` re-exports the
+style values, and `tubame.core.layout` also exposes layout policies. Use
 `Group` with a `Layout` callable for custom placement. Construct views,
 commands and subscriptions through their factories and obtain state
 from the application. Projection, route records, stored views, event
@@ -635,12 +703,7 @@ decorations and spinner frames now reject the same line boundaries
 as single-line controls. For arbitrary multiline content, use `Text`,
 or transform a label explicitly with `" ".join(value.splitlines())`.
 
-## Compatibility notes
-
-Use the [export index](#supported-imports) for `tubame`,
-`tubame.layout`, `tubame.style` and `tubame.testing`. Update older internal imports to these
-paths and replace `Divider()` with `Rule()`. Empty stacks and batches
-infer `Never` as their message type.
+## Composition notes
 
 `view.is_passive` checks for controls, bindings and modal capture without
 building rows. Use passive content inside `Pressable` and `PressableRows`.

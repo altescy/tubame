@@ -6,44 +6,35 @@ from contextlib import nullcontext
 from dataclasses import dataclass
 from typing import Never
 
-from tubame import (
+from tubame.builtin.content import Code, Markdown
+from tubame.builtin.layout import Grid, HStack, VStack
+from tubame.builtin.widgets import Column, ListView, Panel, ProgressBar, Table, Tree, TreeNode
+from tubame.core import (
     App,
-    Code,
     Color,
     ColorDepth,
-    Column,
     Done,
     Frame,
     FullScreen,
-    Grid,
-    HStack,
     Key,
-    ListView,
     LogView,
-    Markdown,
-    Panel,
-    ProgressBar,
     Proposal,
     Size,
     Span,
     State,
     Style,
-    Table,
     Text,
-    Tree,
-    TreeNode,
     View,
-    VStack,
     none,
     stream,
 )
-from tubame._app import Renderer, state_key
-from tubame._render.cells import wrap
-from tubame._render.geometry import solve
-from tubame._runtime import drive
-from tubame._terminal.input import Decoder
-from tubame._terminal.screen import Alternate, Screen
-from tubame._view.core import project
+from tubame.core._app import Renderer, state_key
+from tubame.core._render.cells import wrap
+from tubame.core._render.geometry import solve
+from tubame.core._runtime import drive
+from tubame.core._terminal.input import Decoder
+from tubame.core._terminal.screen import Alternate, Screen
+from tubame.core._view.core import project
 
 from .panes import panes
 

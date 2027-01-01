@@ -1,4 +1,4 @@
-from tubame import ControlState, Palette
+from tubame.core import ControlState, Palette
 
 """Compare focus-following windows with an equivalent unoptimized custom stack."""
 
@@ -7,25 +7,21 @@ from typing import Never
 
 import pytest
 
-from tubame import (
+from tubame.builtin.layout import Grid, HStack, Overlay, VStack
+from tubame.builtin.widgets import Button, Column, ListView, Table, Tree, TreeNode
+from tubame.core import (
     App,
-    Button,
     Child,
     Color,
-    Column,
     Done,
     EditableText,
     FocusGroup,
-    Grid,
     Group,
-    HStack,
     Inline,
     Key,
     KeyCode,
-    ListView,
     Mouse,
     MouseButton,
-    Overlay,
     Plan,
     Pressable,
     PressableRows,
@@ -34,19 +30,15 @@ from tubame import (
     Size,
     Span,
     State,
-    Table,
     Text,
     Theme,
     Transition,
-    Tree,
-    TreeNode,
     View,
-    VStack,
     none,
 )
-from tubame._app import inline_frame, state_key
-from tubame._events import Emit
-from tubame.layout import Stack
+from tubame.core._app import inline_frame, state_key
+from tubame.core._events import Emit
+from tubame.core.layout import Stack
 
 
 def eager(p: Proposal, children: tuple[Child, ...]) -> Plan:

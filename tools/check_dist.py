@@ -33,7 +33,7 @@ def check(directory: Path) -> None:
         if path.suffix == ".py" or path.name == "py.typed"
     }
     require("tubame/py.typed" in expected, "Missing type marker")
-    require(b"UNICODE LICENSE V3" in expected["tubame/_render/grapheme.py"], "Missing Unicode notice")
+    require(b"UNICODE LICENSE V3" in expected["tubame/core/_render/grapheme.py"], "Missing Unicode notice")
     with ZipFile(wheel) as archive, tarfile.open(source) as tar:
         info = f"{stem}.dist-info/"
         files = [name for name in archive.namelist() if not name.startswith(info) and not name.endswith("/")]

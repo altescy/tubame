@@ -12,7 +12,7 @@ from benchmarks.replay import prepare_traces
 from benchmarks.soak import soak
 from benchmarks.terminal import pty_probe, tmux_probe
 from tests.support.tmux import requires_tmux
-from tubame import Size
+from tubame.core import Size
 
 from .test_benchmarks import invoke
 

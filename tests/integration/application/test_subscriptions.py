@@ -4,8 +4,9 @@ from contextlib import nullcontext
 
 import pytest
 
-from tubame import App, Done, Subscription, Text, Transition, batch, cancel, every, none, stream, task
-from tubame._runtime import drive
+from tubame.builtin.effects import every
+from tubame.core import App, Done, Subscription, Text, Transition, batch, cancel, none, stream, task
+from tubame.core._runtime import drive
 
 
 async def run[M](app: App[int, M]) -> int:

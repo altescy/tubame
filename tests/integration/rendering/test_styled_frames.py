@@ -1,25 +1,11 @@
 from typing import assert_type
 
-from tubame import (
-    App,
-    Button,
-    Cell,
-    Color,
-    Done,
-    Frame,
-    FullScreen,
-    Palette,
-    Size,
-    Span,
-    Style,
-    Text,
-    Theme,
-    View,
-    VStack,
-)
-from tubame._terminal.ansi import encode
-from tubame._terminal.screen import Screen
-from tubame.style import ColorDepth
+from tubame.builtin.layout import VStack
+from tubame.builtin.widgets import Button
+from tubame.core import App, Cell, Color, Done, Frame, FullScreen, Palette, Size, Span, Style, Text, Theme, View
+from tubame.core._terminal.ansi import encode
+from tubame.core._terminal.screen import Screen
+from tubame.core.style import ColorDepth
 
 
 def test_style_modifiers_keep_types_and_geometry() -> None:

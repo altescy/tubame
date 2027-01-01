@@ -2,7 +2,7 @@
 
 from collections.abc import Awaitable, Callable
 
-from tubame import Done, KeyCode
+from tubame.core import Done, KeyCode
 from tubame.testing import Pilot
 
 from gallery.dual_picker import Found, InPane, Window, app, subscriptions
@@ -30,7 +30,9 @@ def test_dual_picker() -> None:
 def test_pane_scope_uses_the_same_name_for_local_work_and_messages() -> None:
     import asyncio
 
-    from tubame import App, Button, every, task
+    from tubame.builtin.effects import every
+    from tubame.builtin.widgets import Button
+    from tubame.core import App, task
 
     from gallery.dual_picker import Action, Pane
 

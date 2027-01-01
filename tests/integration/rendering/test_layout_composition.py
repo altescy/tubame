@@ -1,6 +1,8 @@
 from typing import assert_type
 
-from tubame import Alignment, App, Button, Color, Done, Grid, HStack, Overlay, Size, Spacer, Text, View, VStack, ZStack
+from tubame.builtin.layout import Grid, HStack, Overlay, VStack, ZStack
+from tubame.builtin.widgets import Button
+from tubame.core import Alignment, App, Color, Done, Size, Spacer, Text, View
 
 
 def lines(view: View[int], w: int = 10, h: int = 8) -> tuple[str, ...]:

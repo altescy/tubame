@@ -3,7 +3,9 @@
 ## Keyboard, focus and pointer input
 
 ```python
-from tubame import Button, FocusGroup, KeyCode, ScrollView, TextField, VStack
+from tubame.builtin.layout import VStack
+from tubame.builtin.widgets import Button, TextField
+from tubame.core import FocusGroup, KeyCode, ScrollView
 
 query = TextField("query", "", on_change=lambda text: ("search", text))
 results = VStack(*(Button(str(i), name, on_press=("open", name)) for i, name in enumerate(("README.md", "LICENSE"))))
@@ -18,8 +20,7 @@ focused field handles Left and Right first. Use `state.focused("results", "1")`
 to select a control in a test. Pass `FullScreen(mouse=True)` to activate
 buttons by clicking. Wheels pan the viewport under the pointer and leave
 focus in place. See [manual scrolling](api.md#scroll-independently-of-focus)
-and the [Review example](../../examples/review/README.md). The [outline browser](../../examples/workbench/README.md)
-combines editing, modal focus, scrolling and shortcuts.
+and [Gitstage's panels](../../examples/gitstage/src/gitstage/layout.py).
 
 ## Focus and interaction
 
@@ -33,11 +34,9 @@ wrapped arrow movement and primary-click placement. See the
 
 ## Editing and rich content
 
-Try the [Markdown editor](../../examples/workbench/README.md) with
-`uv run --project examples/workbench --frozen python -m workbench examples/workbench/src/workbench/brief.md`. Select with
-Shift+arrows or a primary drag. Ctrl+A selects all. Paste a Markdown
-snippet to replace the selection in one update. The preview includes
-task lists and numbered, highlighted code blocks.
+Open **Workflows → Note** in [Gallery](../../examples/gallery/README.md).
+Select text with Shift+arrows or a primary drag. Ctrl+A selects all.
+Paste a paragraph to replace the selection in one update.
 
 Use `.style(focused=Style(bold=True))` on a control or a whole pane.
 `state.focus_paths()` exposes the active traversal order for tests, and
@@ -50,7 +49,8 @@ A subscription describes work that lives as long as the model requests it.
 This example counts three one-second ticks and exits:
 
 ```python
-from tubame import App, Done, Inline, Text, Transition, every, none
+from tubame.builtin.effects import every
+from tubame.core import App, Done, Inline, Text, Transition, none
 
 
 def update(count: int, tick: int) -> Transition[int, int]:

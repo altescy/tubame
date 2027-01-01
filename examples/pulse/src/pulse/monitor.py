@@ -13,27 +13,24 @@ from enum import Enum, auto
 from pathlib import Path
 from typing import Never, assert_never
 
-from tubame import (
+from tubame.builtin.content import Sparkline
+from tubame.builtin.layout import HStack, VStack
+from tubame.builtin.widgets import Badge, Panel, ProgressBar
+from tubame.core import (
     App,
-    Badge,
     Done,
     FlexibleText,
     FullScreen,
-    HStack,
     Inline,
     KeyCode,
     Palette,
-    Panel,
-    ProgressBar,
     Spacer,
     Span,
-    Sparkline,
     Style,
     Subscription,
     Text,
     Transition,
     View,
-    VStack,
     none,
     stream,
 )

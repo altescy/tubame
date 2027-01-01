@@ -7,29 +7,24 @@ from enum import Enum, auto
 from textwrap import fill
 from typing import Never
 
-from tubame import (
+from tubame.builtin.content import Code
+from tubame.builtin.effects import every
+from tubame.builtin.layout import Grid, HStack, VStack, ZStack
+from tubame.builtin.shortcuts import ShortcutBar
+from tubame.builtin.widgets import Badge, Button, ButtonVariant, Dialog, ListView, Panel, Rule
+from tubame.core import (
     App,
-    Badge,
-    Button,
-    ButtonVariant,
     Child,
-    Code,
-    Dialog,
     Done,
     FlexibleText,
     FullScreen,
-    Grid,
     Group,
-    HStack,
     Inline,
     Key,
     KeyCode,
-    ListView,
     Palette,
-    Panel,
     Plan,
     Proposal,
-    Rule,
     ScrollView,
     Size,
     Slot,
@@ -42,15 +37,12 @@ from tubame import (
     Theme,
     Transition,
     View,
-    VStack,
-    ZStack,
-    every,
     none,
     request_focus,
     request_scroll,
 )
 
-from . import checklist, dual_picker, note, trip
+from . import checklist, dual_picker, note, pages, trip
 from .guide import GUIDES, PAGES, Guide
 from .pages import (
     Day,
@@ -67,7 +59,6 @@ from .pages import (
     TogglePlace,
     feedback,
 )
-from .ui import shortcuts
 
 
 class Action(Enum):
@@ -271,7 +262,8 @@ def showcase(m: Model) -> View[Msg]:
         ]
         code = Code(source, language="python", line_numbers=True, highlight_lines=lines)
         body = ScrollView(code, height=24, follow_focus=False).scope(page.__name__).scope("source")
-        return Group(exhibit, Panel(body.expand(), title=f"Python  /  {page.__name__}()"))
+        name = "checklist.task_editor" if page is pages.workflows else page.__name__
+        return Group(exhibit, Panel(body.expand(), title=f"Python  /  {name}()"))
     compact = VStack(
         Text(page.__doc__ or guide.question).bold().foreground(Palette.primary),
         Text(Span("Try  ", Style(foreground=Palette.secondary, bold=True)), guide.experiment),
@@ -335,7 +327,7 @@ def view(m: Model) -> View[Msg]:
                 ),
                 notice or guide.insight,
             ).frame(height=1),
-            shortcuts(*hints, ("Esc", "quit")),
+            ShortcutBar(*hints, ("Esc", "quit")),
         )
         .bind(Key("r", ctrl=True), Action.BROWSE, priority=True)
         .bind(Key("n", ctrl=True), following, priority=True)
@@ -387,14 +379,14 @@ def view(m: Model) -> View[Msg]:
     picker = VStack(
         pages,
         Rule(),
-        shortcuts(("Up/Dn", "move"), ("Enter", "open"), ("Esc", "back")),
+        ShortcutBar(("Up/Dn", "move"), ("Enter", "open"), ("Esc", "back")),
     ).frame(max_width=50)
     return ZStack(shell, Dialog("browse", picker, title="Browse examples", on_dismiss=Action.BACK))
 
 
 def application() -> App[Model, Msg]:
     return App[Model, Msg](
-        initial=Model(tuple(inspect.getsource(p) for p in PAGES)),
+        initial=Model(tuple(inspect.getsource(checklist.task_editor if p is pages.workflows else p) for p in PAGES)),
         view=view,
         update=update,
         theme=appearance,

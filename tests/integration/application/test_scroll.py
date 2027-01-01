@@ -4,43 +4,33 @@ from typing import Never
 
 import pytest
 
-from tubame import (
+from tubame.builtin.layout import HStack, Overlay, VStack, ZStack
+from tubame.builtin.widgets import Button, Column, Dialog, ListView, Table, TextArea, Tree, TreeNode
+from tubame.core import (
     App,
-    Button,
     Color,
-    Column,
     ControlState,
-    Dialog,
     Done,
     FocusGroup,
     FullScreen,
-    HStack,
     Key,
     KeyCode,
     LazyVStack,
-    ListView,
     LogView,
     Mouse,
     MouseButton,
-    Overlay,
     PressableRows,
     ScrollView,
     Size,
     State,
     Step,
-    Table,
     Text,
-    TextArea,
-    Tree,
-    TreeNode,
     View,
-    VStack,
-    ZStack,
     none,
     request_focus,
     request_scroll,
 )
-from tubame._app import Renderer
+from tubame.core._app import Renderer
 
 DOWN = MouseButton.WHEEL_DOWN
 UP = MouseButton.WHEEL_UP
@@ -346,3 +336,40 @@ def test_manual_pane_with_empty_rows_has_exact_fallback() -> None:
     size = Size(12, 4)
     moved = ongoing(app.mouse(app.start(), Mouse(1, 0, DOWN), size=size))
     assert [line.strip() for line in moved.lines(size)] == ["6", "8", "10", "12"]
+
+
+def test_table_restores_clicked_row_and_window_after_modal() -> None:
+    def view(detail: int | None) -> View[int | None]:
+        table = Table(
+            "rows",
+            range(10000),
+            key=str,
+            columns=(Column[int]("ID", lambda i: Text(f"{i:05}")),),
+            on_select=int,
+            height=8,
+        )
+        if detail is None:
+            return table
+        return ZStack(table, Dialog("detail", Text(str(detail)), title="Record", on_dismiss=None))
+
+    app = App[int | None, int | None](initial=None, view=view, update=lambda _, n: (n, none()))
+    state = app.start().focused("rows", "249")
+    size = Size(77, 12)
+    for event, selected, top in (
+        (Mouse(3, 3), None, 242),
+        ("\x1b", 244, 242),
+        (Key(KeyCode.UP), 243, 242),
+        (Key(KeyCode.UP), 242, 242),
+        (Key(KeyCode.UP), 241, 241),
+        (Key(KeyCode.DOWN), 242, 241),
+        (Mouse(3, 8), None, 241),
+        ("\x1b", 248, 241),
+        (Key(KeyCode.DOWN), 249, 242),
+    ):
+        step = app.mouse(state, event, size=size) if isinstance(event, Mouse) else app.key(state, event, size=size)
+        state = ongoing(step)
+        lines = state.lines(size)
+        assert [int(row[2:7]) for row in lines[1:9]] == list(range(top, top + 8))
+        if selected is not None:
+            assert state.focus == ("rows", str(selected))
+            assert state.hit_test(size, 3, 1 + selected - top) == state.focus

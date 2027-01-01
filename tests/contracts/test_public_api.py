@@ -1,41 +1,45 @@
 """Test application-facing design rules without freezing a list of signatures."""
 
 import ast
+from importlib import import_module
 from pathlib import Path
+from types import ModuleType
 from typing import Never, assert_type
 
 import pytest
 
 import tubame
-import tubame.layout
-import tubame.style
-import tubame.testing
-from tubame import App, Button, Done, FocusGroup, FocusPath, Key, KeyCode, ScrollView, State, View, VStack
+from tubame import core
+from tubame.builtin.layout import VStack
+from tubame.builtin.widgets import Button
+from tubame.core import App, Done, FocusGroup, FocusPath, Key, KeyCode, ScrollView, State, View
+
+PUBLIC = {
+    "tubame.core",
+    "tubame.core.layout",
+    "tubame.core.style",
+    "tubame.builtin.layout",
+    "tubame.builtin.content",
+    "tubame.builtin.widgets",
+    "tubame.builtin.effects",
+    "tubame.builtin.selection",
+    "tubame.builtin.shortcuts",
+}
 
 
 def test_facade_exports_and_examples() -> None:
-    exports = set(tubame.__all__)
-    assert len(exports) == len(tubame.__all__)
-    for name in exports:
-        assert not name.startswith("_") and hasattr(tubame, name)
-    for group in (tubame.layout, tubame.style):
-        for name in exports.intersection(group.__all__):
-            assert getattr(group, name) is getattr(tubame, name)
     examples = Path(__file__).resolve().parents[2] / "examples"
     sources = [path for path in examples.glob("*/src/**/*.py") if not path.name.startswith("._")]
     assert sources, "example sources are required"
     for path in sources:
         for node in ast.walk(ast.parse(path.read_text(encoding="utf-8"))):
-            if isinstance(node, ast.ImportFrom):
-                if (node.module or "").split(".")[0] == "tubame":
-                    assert node.module in {"tubame", "tubame.layout", "tubame.style"}, path
-                    if node.module == "tubame":
-                        assert {alias.name for alias in node.names} <= exports, path
+            if isinstance(node, ast.ImportFrom) and (node.module or "").split(".")[0] == "tubame":
+                assert node.module in PUBLIC, path
+                assert {alias.name for alias in node.names} <= set(import_module(node.module).__all__), path
             elif isinstance(node, ast.Import):
-                assert all(
-                    not alias.name.startswith("tubame.") or alias.name in {"tubame.style", "tubame.layout"}
-                    for alias in node.names
-                ), path
+                for alias in node.names:
+                    if alias.name.split(".")[0] == "tubame":
+                        assert alias.name in PUBLIC, path
 
 
 def test_identity_navigation_and_viewport_are_independent() -> None:
@@ -64,8 +68,9 @@ def test_identity_navigation_and_viewport_are_independent() -> None:
 
 
 def test_empty_composition_and_covariance() -> None:
-    from tubame import Command, Grid, Group, HStack, ZStack, batch, none
-    from tubame.layout import Stack
+    from tubame.builtin.layout import Grid, HStack, ZStack
+    from tubame.core import Command, Group, batch, none
+    from tubame.core.layout import Stack
 
     assert_type(VStack(), View[Never])
     assert_type(HStack(gap=2), View[Never])
@@ -83,7 +88,7 @@ def test_empty_composition_and_covariance() -> None:
         assert (
             App[int, int](initial=0, view=lambda _, empty=empty: empty, update=lambda n, _: Done(n))
             .start()
-            .lines(tubame.Size(10, 3))
+            .lines(core.Size(10, 3))
             == ()
         )
 
@@ -96,17 +101,25 @@ def test_public_module_boundary() -> None:
         parts = path.parts[:-1] if path.name == "__init__" else path.parts
         if not any(segment.startswith("_") for segment in parts):
             modules.add(".".join(("tubame", *parts)))
-    assert modules == {"tubame", "tubame.layout", "tubame.style", "tubame.testing"}
-    assert "FrameLayout" not in tubame.layout.__all__
-    assert "Divider" not in tubame.__all__ and not hasattr(tubame, "Divider")
-    for facade in (tubame, tubame.layout, tubame.style, tubame.testing):
-        assert set(facade.__all__) == {
-            key for key in vars(facade) if not key.startswith("_") and key not in {"layout", "style", "testing"}
-        }
+    assert modules == PUBLIC | {"tubame", "tubame.builtin", "tubame.testing"}
+    for name in ("tubame", "tubame.builtin"):
+        assert all(k.startswith("_") or isinstance(v, ModuleType) for k, v in vars(import_module(name)).items())
+    for name in PUBLIC | {"tubame.testing"}:
+        module = import_module(name)
+        exposed = {k for k, v in vars(module).items() if not k.startswith("_") and not isinstance(v, ModuleType)}
+        assert sorted(module.__all__) == sorted(exposed), name
+        if name.startswith("tubame.builtin."):
+            assert exposed.isdisjoint(core.__all__)
+        if name.startswith("tubame.core."):
+            for key in exposed.intersection(core.__all__):
+                assert getattr(module, key) is getattr(core, key)
+    assert not hasattr(core, "Divider")
+    assert not hasattr(core.layout, "FrameLayout")
 
 
 def test_key_arguments_are_interchangeable_without_bypassing_dispatch() -> None:
-    from tubame import Mouse, MouseButton, Size, TextField
+    from tubame.builtin.widgets import TextField
+    from tubame.core import Mouse, MouseButton, Size
     from tubame.testing import Pilot
 
     body = (
@@ -136,8 +149,8 @@ def test_key_arguments_are_interchangeable_without_bypassing_dispatch() -> None:
 
 
 def test_layout_factories_hide_storage_and_share_view_defaults() -> None:
-    from tubame import Alignment, Child, Layout, Proposal, Size
-    from tubame.layout import Layers, Tracks, expand, frame, padding
+    from tubame.core import Alignment, Child, Layout, Proposal, Size
+    from tubame.core.layout import Layers, Tracks, expand, frame, padding
 
     assert_type(frame(), Layout)
     assert_type(expand(), Layout)
@@ -155,7 +168,7 @@ def test_keyword_boundaries_and_shared_key_annotations() -> None:
     from inspect import Parameter, signature
     from typing import get_type_hints
 
-    from tubame import FullScreen, Inline, Mouse, ResolvedStyle, Style, Symbols, Theme
+    from tubame.core import FullScreen, Inline, Mouse, ResolvedStyle, Style, Symbols, Theme
     from tubame.testing import Pilot
 
     for config in (App, FullScreen, Inline, Style, ResolvedStyle, Symbols, Theme):
@@ -167,16 +180,16 @@ def test_keyword_boundaries_and_shared_key_annotations() -> None:
     for send in (app.key, app.mouse, app.paste, app.send):
         assert signature(send).parameters["size"].kind == Parameter.KEYWORD_ONLY
     assert get_type_hints(app.key)["key"] == get_type_hints(Pilot[int, int].press)["keys"]
-    assert get_type_hints(View[int].bind)["key"] == str | KeyCode | Key | tubame.MouseButton
+    assert get_type_hints(View[int].bind)["key"] == str | KeyCode | Key | core.MouseButton
 
 
-@pytest.mark.parametrize("depth", [tubame.ColorDepth.MONO, tubame.ColorDepth.TRUECOLOR])
+@pytest.mark.parametrize("depth", [core.ColorDepth.MONO, core.ColorDepth.TRUECOLOR])
 @pytest.mark.parametrize("disabled", [False, True])
 @pytest.mark.parametrize("focus", [None, ("other",)])
 def test_public_action_can_match_a_standard_button(
-    depth: tubame.ColorDepth, disabled: bool, focus: FocusPath | None
+    depth: core.ColorDepth, disabled: bool, focus: FocusPath | None
 ) -> None:
-    from tubame import ControlState, Palette, Pressable, Style, Text, Theme
+    from tubame.core import ControlState, Palette, Pressable, Style, Text, Theme
 
     theme = Theme.dark()
 
@@ -202,7 +215,7 @@ def test_public_action_can_match_a_standard_button(
 
     a, b = snapshot(standard), snapshot(custom)
     for width in (5, 9):
-        size = tubame.Size(width, 5)
+        size = core.Size(width, 5)
         assert a.cells(size) == b.cells(size)
         for y in range(3):
             for x in range(width):
@@ -210,7 +223,7 @@ def test_public_action_can_match_a_standard_button(
 
 
 def test_glyph_hits_exclude_unpainted_cells_and_keep_literal_spaces() -> None:
-    from tubame import Pressable, Size, Text
+    from tubame.core import Pressable, Size, Text
 
     size = Size(4, 4)
     label = Text("abcdx ")
@@ -226,9 +239,9 @@ def test_glyph_hits_exclude_unpainted_cells_and_keep_literal_spaces() -> None:
 
 
 def test_focus_target_query_does_not_evaluate_content() -> None:
-    from tubame import PressableRows, Text
+    from tubame.core import PressableRows, Text
 
-    def fail(_: int, state: tubame.ControlState) -> View[Never]:
+    def fail(_: int, state: core.ControlState) -> View[Never]:
         raise AssertionError("queried a row builder")
 
     rows = PressableRows(range(1000), key=str, content=fail, on_press=int)
@@ -236,3 +249,24 @@ def test_focus_target_query_does_not_evaluate_content() -> None:
     assert not rows.disabled().has_focus_targets
     bound = Text("Info").bind("q", 0)
     assert not bound.is_passive and not bound.has_focus_targets
+
+
+def test_public_import_index_covers_each_feature() -> None:
+    import re
+
+    guide = (Path(__file__).resolve().parents[2] / "docs/users/api.md").read_text()
+    index = guide.split("### Combining standard helpers", 1)[0]
+
+    def names(text: str) -> set[str]:
+        return set(re.findall(r"`(\w+)`", text))
+
+    def row(label: str) -> set[str]:
+        return names(index.split(f"| {label} | ", 1)[1].split("|", 1)[0])
+
+    core_table, extensions = index.split("### Core\n", 1)[1].split("\n\n`tubame.core.layout`", 1)
+    assert names(core_table) == set(core.__all__)
+    assert row("Geometry") | names(extensions.split("`tubame.core.style`", 1)[0]) == set(core.layout.__all__)
+    assert row("Presentation") == set(core.style.__all__)
+    for module in sorted(PUBLIC | {"tubame.testing"}):
+        if not module.startswith("tubame.core"):
+            assert row(f"`{module}`") == set(import_module(module).__all__), module

@@ -4,8 +4,8 @@ import gc
 import tracemalloc
 from typing import Never
 
-from tubame import App, Done, FullScreen, LazyVStack, Mouse, MouseButton, ScrollView, Text, View
-from tubame._app import Renderer
+from tubame.core import App, Done, FullScreen, LazyVStack, Mouse, MouseButton, ScrollView, Text, View
+from tubame.core._app import Renderer
 
 from .cases import Config
 from .measure import metadata

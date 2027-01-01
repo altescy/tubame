@@ -4,54 +4,47 @@ from dataclasses import dataclass, replace
 from enum import Enum, auto
 from typing import Never
 
-from tubame import (
-    JSON,
+from tubame.builtin.content import JSON, BarChart, Link, Markdown, Pretty, Sparkline, Spinner
+from tubame.builtin.layout import Grid, HStack, Overlay, VStack
+from tubame.builtin.widgets import (
     Badge,
-    BarChart,
     Button,
     ButtonVariant,
     Checkbox,
-    Child,
     Choice,
     Column,
-    ControlState,
-    EditableText,
-    FlexibleText,
-    Grid,
-    Group,
-    HStack,
-    Link,
     ListView,
-    LogView,
-    Markdown,
-    Overlay,
-    Palette,
     Panel,
-    Plan,
-    Pressable,
-    PressableRows,
-    Pretty,
     ProgressBar,
-    Proposal,
     RadioGroup,
-    ScrollView,
     Select,
-    Span,
-    Sparkline,
-    Spinner,
-    Style,
     Switch,
     Table,
     Tabs,
-    Text,
     TextArea,
     TextField,
     Tree,
     TreeNode,
-    View,
-    VStack,
 )
-from tubame.layout import Stack
+from tubame.core import (
+    Child,
+    ControlState,
+    EditableText,
+    FlexibleText,
+    Group,
+    LogView,
+    Palette,
+    Plan,
+    Pressable,
+    PressableRows,
+    Proposal,
+    ScrollView,
+    Span,
+    Style,
+    Text,
+    View,
+)
+from tubame.core.layout import Stack
 
 
 class Demo(Enum):
@@ -453,7 +446,13 @@ def workflows(m: Sample) -> View[Event]:
         )
 
     return Grid(
-        demo("tasks", "Checklist", "Open checklist", "Reorder tasks by key.", Demo.CHECKLIST),
+        demo(
+            "tasks",
+            "Checklist",
+            "Open checklist",
+            "Build controls with Core alone. Press a to add a task.",
+            Demo.CHECKLIST,
+        ),
         demo("note", "Scratch note", "Write a note", "Confirm a deletion.", Demo.NOTE),
         demo("search", "City search", "Find cities", "Run two searches.", Demo.PICKERS),
         demo("route", "Route planner", "Plan a route", "Validate two fields.", Demo.TRIP),

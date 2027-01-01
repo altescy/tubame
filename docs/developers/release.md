@@ -11,7 +11,7 @@ destination and source commit. No command below publishes anything.
    Start release verification from a fresh checkout of the approved commit.
 2. Verify that the distribution declares `MIT AND Unicode-3.0` and includes
    the [Tubame license](../../LICENSE). Verify that the full Unicode notice
-   remains in the [grapheme module](../../src/tubame/_render/grapheme.py).
+   remains in the [grapheme module](../../src/tubame/core/_render/grapheme.py).
 3. Use `0.1.0` for the first public release and `v0.1.0` for its Git tag.
    For each release, set `project.version` in `pyproject.toml` to the approved
    PEP 440 version and run `uv lock`. Tag the tested commit as `v<version>`.
@@ -48,7 +48,7 @@ and the `.tar.gz` file. Keep the authorized artifacts and hashes together.
   In both modes exercise Enter, Tab, resize, Ctrl+C and normal completion.
   Check cursor visibility, echo, prompt position and prior shell output.
 - In Gallery check paste, selection, narrow wrapping, mouse input and
-  wide glyphs. In Review check keyboard and wheel scrolling at viewport
+  wide glyphs. In Gitstage check keyboard and wheel scrolling at viewport
   boundaries. Record the host, terminal, font, Python and observed behavior.
 - Draft notes for the tag on [GitHub Releases](https://github.com/altescy/tubame/releases).
   Summarize user-visible changes and include migration steps for breaking changes.

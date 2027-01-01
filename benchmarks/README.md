@@ -29,7 +29,7 @@ A fast result there can coexist with a slow wheel handler.
 export PYTHONHASHSEED=0
 uv run --frozen python -m benchmarks replay wheel files burst keyboard typing --samples 20
 uv run --frozen python -m benchmarks replay --samples 20 --memory --output .benchmarks/base.json
-# Change the package or Review, keeping the benchmark code fixed.
+# Change the package, keeping the benchmark code fixed.
 uv run --frozen python -m benchmarks replay --samples 20 --memory --output .benchmarks/head.json
 uv run --frozen python -m benchmarks compare-replay .benchmarks/base.json .benchmarks/head.json
 ```
@@ -38,7 +38,8 @@ The default fixture has 1,000 files with five hunks each. File names
 contain wide characters. The first patch per file has 512 lines including
 wrapped text; the other four have 20 each. Text tuples are shared. No Git
 scan or progress file is involved. `--items` means files and must be at
-least `height + 24`. Minimum size is 64×16. Below 88 columns Review hides
+least `height + 24`. Minimum size is 64×16. The [Review workload](review/) uses synthetic snapshots and performs no Git I/O.
+Below 88 columns Review hides
 the file list, so its three scenarios are omitted.
 
 | Trace | Buffered operations |
@@ -140,7 +141,7 @@ The [performance workflow](../.github/workflows/performance.yml) runs a
 candidate and a compatible PR base with the candidate harness on the same
 Linux runner. It compares replay traces and `build.bindings` with 1,000
 items and saves 40 candidate PTY samples per cadence case in `cadence.json`.
-A base predating Review gets a candidate-only report. The
+A base predating the Core/Builtin import paths gets a candidate-only report. The
 weekly and manual jobs also collect 100 traces per case at 80×24, 120×40,
 160×50 and 240×80, plus memory checkpoints and terminal probes. Download
 the per-interpreter artifacts from Actions (up to 90 days). Keep the commit

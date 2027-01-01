@@ -4,26 +4,9 @@ from typing import Never
 
 import pytest
 
-from tubame import (
-    App,
-    Button,
-    Column,
-    Done,
-    Key,
-    KeyCode,
-    ListView,
-    Mouse,
-    Size,
-    Symbols,
-    Table,
-    Text,
-    Theme,
-    Tree,
-    TreeNode,
-    View,
-    VStack,
-    none,
-)
+from tubame.builtin.layout import VStack
+from tubame.builtin.widgets import Button, Column, ListView, Table, Tree, TreeNode
+from tubame.core import App, Done, Key, KeyCode, Mouse, Size, Symbols, Text, Theme, View, none
 
 
 def test_selection_survives_navigation_filtering_and_reorder() -> None:

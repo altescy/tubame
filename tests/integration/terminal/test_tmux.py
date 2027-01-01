@@ -3,7 +3,7 @@ import time
 import pytest
 
 from tests.support.tmux import Emulator, requires_tmux
-from tubame import FullScreen, Inline
+from tubame.core import FullScreen, Inline
 
 from .apps.resize_app import app as resize_app
 

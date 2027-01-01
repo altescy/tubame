@@ -1,6 +1,6 @@
 from typing import assert_type
 
-from tubame import App, Done, FullScreen, Inline, KeyCode
+from tubame.core import App, Done, FullScreen, Inline, KeyCode
 from tubame.testing import Pilot
 
 from counter.main import Model, Msg

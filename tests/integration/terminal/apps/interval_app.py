@@ -2,7 +2,7 @@
 
 import sys
 
-from tubame import App, Color, Done, FullScreen, Inline, Key, Span, Style, Text, View, none
+from tubame.core import App, Color, Done, FullScreen, Inline, Key, Span, Style, Text, View, none
 
 
 def view(step: int) -> View[int]:

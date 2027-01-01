@@ -19,16 +19,26 @@ persistence and a command-line launcher are outside v0.25.
 
 ## 2. Public surface
 
-Only `tubame`, `tubame.layout`, `tubame.style` and `tubame.testing` are public modules.
+`tubame.core` defines the stable application, view, effect and input
+contracts. `tubame.core.layout` and `tubame.core.style` expose geometry and
+presentation values. An application can run using Core alone. Its behavior
+must be independent of the presence of standard components.
+
+`tubame.builtin` groups optional standard implementations under `layout`,
+`widgets`, `content`, `selection`, `shortcuts` and `effects`. Each feature
+uses the same public operations available to applications. It must be
+possible to replace a standard component without registering its replacement
+with the framework. `tubame.testing` provides the headless test driver.
+`tubame` and `tubame.builtin` expose no aliases for feature exports.
 The [export index](../users/api.md#supported-imports) lists the supported names.
 Use the documented factories and methods; dataclass storage, generated
 constructors of factory-owned values and private module locations are
 implementation details.
 
-Unless noted, names below are exported from `tubame`. Layout extension types are also
-available from `tubame.layout`. Signatures use `S` for the application model,
+Use the export index for each name's import path. Layout extension types are
+available from `tubame.core.layout`. Signatures use `S` for the application model,
 `M` and `N` for message types, `T` for an arbitrary result, `E` for a subtype
-of `Exception`. `FocusPath` is exported by `tubame`.
+of `Exception`. `FocusPath` is exported by `tubame.core`.
 `View`, `Command` and `Subscription` are covariant in the message they produce.
 
 ```text
@@ -131,7 +141,7 @@ type fixtures and the [API guide](../users/api.md) in the same change.
   `Symbols` and `Theme`. Pass key and mouse modifiers by name. The `size`
   argument is keyword-only on all four application transitions and required
   for pointer input.
-- In `tubame.layout`, `Stack(axis, *, gap=0, alignment=Alignment.top_leading)`
+- In `tubame.core.layout`, `Stack(axis, *, gap=0, alignment=Alignment.top_leading)`
   takes `"x"` or `"y"`. `Tracks(*, columns=None, min_width=20, gap=0,
   alignment=Alignment.top_leading)` and `Layers(*, alignment=Alignment.center,
   base_only=False)` share the defaults of `Grid` and `ZStack`. The `frame`,
@@ -252,6 +262,9 @@ See [Interaction](#8-interaction).
 
 ## 4. Commands
 
+Import command primitives from `tubame.core` and the error-mapping helper
+`attempt` from `tubame.builtin.effects`. It wraps a public `task`.
+
 ```text
 none() -> Command[Never]
 request_focus(first: str, *rest: str) -> Command[Never]
@@ -371,6 +384,9 @@ never invoke its factory. Unkeyed jobs retain v0.5 semantics. Mapping a
 command preserves cancellation operations and keys.
 
 ### Subscriptions
+
+Import `Subscription` and `stream` from `tubame.core`, and `every` from
+`tubame.builtin.effects`. The timer uses `stream` with its own revision.
 
 ```text
 stream(key: str, start: () -> AsyncIterator[M], *, revision=None) -> Subscription[M]
@@ -613,8 +629,8 @@ after cleanup. EOF is an `EOFError`, not a successful selection.
 The v0.2 API adds typed styling to the v0.1 model. Existing `Text("...")`,
 `App(initial=..., view=..., update=...)` and `State.lines(size)` calls continue
 to work. The former private renderer and terminal modules are now packages;
-import application APIs from `tubame`. Color values, themes, styles, spans
-and cell types are also available from `tubame.style`.
+import primitives from `tubame.core`. Color values, themes, styles, spans
+and cell types are also available from `tubame.core.style`.
 
 ### Public primitives and standard components
 
@@ -982,7 +998,7 @@ use the same coordinates independently of terminal mode.
 
 ## 9. Components
 
-All factories below are exported by `tubame`. Each returns a `View[M]`
+The factories below span Core and Builtin. Each returns a `View[M]`
 unless specified otherwise. Components read immutable values from the
 application. An activation proposes a message; only the next model decides
 what changed. Message callbacks run on delivery. Presentation callbacks
@@ -995,7 +1011,7 @@ Pressable(id, content: View[Never] | (ControlState) -> View[Never], *, on_press:
 PressableRows(items: Iterable[T], *, key: (T) -> str, content: (T, ControlState) -> View[Never],
               on_press: (T) -> M, bindings: ((T) -> Mapping[Key, M]) | None = None)
 FlexibleText(content: (int) -> tuple[Span, ...], *, natural_width: int) -> View[Never]
-EditableText(id, value: str, *, on_change: (str) -> M, label="", multiline=False)
+EditableText(id, value: str, *, on_change: (str) -> M, label: str | ((ControlState) -> str)="", multiline=False)
 ```
 
 `View.is_passive` is true when a view declares no controls, bindings or
@@ -1054,6 +1070,10 @@ may create unused message values; keep effects in commands.
 natural width under an unbounded proposal), reserving that width and
 showing at most one row. `EditableText` supplies the editing behavior of
 `TextField` or, with `multiline=True`, the editor inside `TextArea`.
+Its label is the complete single-line prefix, either a string or the result
+of a pure callback evaluated at projection. It adds no marker or underline.
+The standard fields supply `theme.marker` before their label and `TextField`
+underlines the active field. Caret and selection rendering belong to the editor.
 
 ### Form controls
 

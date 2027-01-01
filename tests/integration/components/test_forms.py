@@ -4,27 +4,9 @@ from typing import assert_type
 
 import pytest
 
-from tubame import (
-    App,
-    Button,
-    Checkbox,
-    Dialog,
-    Done,
-    Field,
-    Form,
-    Key,
-    KeyCode,
-    Mouse,
-    Size,
-    Text,
-    TextArea,
-    TextField,
-    Theme,
-    View,
-    VStack,
-    ZStack,
-    none,
-)
+from tubame.builtin.layout import VStack, ZStack
+from tubame.builtin.widgets import Button, Checkbox, Dialog, Field, Form, TextArea, TextField
+from tubame.core import App, Done, Key, KeyCode, Mouse, Size, Text, Theme, View, none
 
 
 def test_submit_preserves_control_priority_and_message_types() -> None:

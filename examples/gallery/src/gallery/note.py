@@ -4,25 +4,19 @@ import argparse
 from dataclasses import dataclass, replace
 from enum import Enum, auto
 
-from tubame import (
-    Alert,
+from tubame.builtin.layout import VStack, ZStack
+from tubame.builtin.widgets import Alert, Button, ButtonVariant, Dialog, Panel, TextArea
+from tubame.core import (
     App,
-    Button,
-    ButtonVariant,
-    Dialog,
     Done,
     FullScreen,
     Inline,
     Key,
     KeyCode,
     Palette,
-    Panel,
     Text,
-    TextArea,
     Transition,
     View,
-    VStack,
-    ZStack,
     none,
     request_focus,
 )

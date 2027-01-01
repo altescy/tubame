@@ -57,9 +57,12 @@ On **Inputs**, edit either city field and look for the same city in the
 only while the live page is visible. **Rows** shows six departures at a
 time from a schedule of 1,000.
 
-**Workflows** offers four independent sessions:
+On **Workflows**, Ctrl+G shows the source of the Core-only task editor.
+Ctrl+G again returns to four independent sessions:
 
-- [Checklist](src/gallery/checklist.py): Space checks a task, Right expands details, `r` reverses the order.
+- [Checklist](src/gallery/checklist.py): press `a` to add a task, Enter to save, Space to check it and
+  `r` to reverse the order. Right expands notes. This workflow imports only Core.
+  Compare its `EditableText`, `Pressable` and `Group` with Route's standard controls.
 - [Note](src/gallery/note.py): type a draft, review it and try clearing it. Escape backs out one dialog.
 - [Dual picker](src/gallery/dual_picker.py): type a query, Tab between panes, Ctrl+R to reorder them,
   Ctrl+T to remove or restore Origin. Each pane uses its name as a stable

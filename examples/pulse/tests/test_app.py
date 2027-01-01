@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from tubame import Done
+from tubame.core import Done
 from tubame.testing import Pilot
 
 from pulse import log_watch, main, monitor

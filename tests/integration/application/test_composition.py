@@ -4,8 +4,8 @@ import asyncio
 from collections.abc import AsyncIterator
 from contextlib import nullcontext
 
-from tubame import App, Done, Scope, Subscription, Text, Transition, batch, none, stream, task
-from tubame._runtime import drive
+from tubame.core import App, Done, Scope, Subscription, Text, Transition, batch, none, stream, task
+from tubame.core._runtime import drive
 
 
 def test_removing_one_child_keeps_sibling_job_and_source_alive() -> None:
@@ -73,7 +73,9 @@ def test_removing_one_child_keeps_sibling_job_and_source_alive() -> None:
 
 
 def test_scoped_child_requests_move_only_its_own_focus_and_viewport() -> None:
-    from tubame import Button, ScrollView, Size, VStack, request_focus, request_scroll
+    from tubame.builtin.layout import VStack
+    from tubame.builtin.widgets import Button
+    from tubame.core import ScrollView, Size, request_focus, request_scroll
 
     left = Scope[int, str]("left", lambda n: f"left:{n}")
     right = Scope[int, str]("right", lambda n: f"right:{n}")

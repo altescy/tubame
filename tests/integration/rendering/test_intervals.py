@@ -6,8 +6,8 @@ from random import Random
 
 import pytest
 
-from tubame import Cell, Color, ColorDepth, Frame, ResolvedStyle
-from tubame._terminal.screen import Alternate, InPlace
+from tubame.core import Cell, Color, ColorDepth, Frame, ResolvedStyle
+from tubame.core._terminal.screen import Alternate, InPlace
 
 _TOKEN = re.compile(r"\r|\x1b\[[0-9;]*[ABCHKm]|\x1b\]8;;[^\x1b]*\x1b\\|[^\r\x1b]+")
 type Position = tuple[int, int]

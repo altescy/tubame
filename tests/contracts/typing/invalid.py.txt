@@ -1,8 +1,12 @@
-from tubame._events import Emit
-from tubame._view.routing import Routes, Run, KeyPaths, Reply
+from tubame.core._events import Emit
+from tubame.core._view.routing import Routes, Run, KeyPaths, Reply
 from typing import assert_never
 
-from tubame import request_focus,RichText,Code,Link,Markdown,LogView,Subscription, every, cancel, Pressable, PressableRows, Text, Checkbox, TextArea, Column, Key,Mouse,ScrollView,Grid, Color, Palette, Style, Span, Theme, Panel, App, Button, Child, Command, Done, Group, Layout, Plan, Proposal, Size, Slot, TextField, Transition, View, task
+from tubame.builtin.content import Code, Link, Markdown
+from tubame.builtin.effects import every
+from tubame.builtin.layout import Grid
+from tubame.builtin.widgets import Checkbox, TextArea, Column, Panel, Button, TextField
+from tubame.core import request_focus, RichText, LogView, Subscription, cancel, Pressable, PressableRows, Text, Key, Mouse, ScrollView, Color, Palette, Style, Span, Theme, App, Child, Command, Done, Group, Layout, Plan, Proposal, Size, Slot, Transition, View, task
 
 
 def view(model: int) -> View[str]:
@@ -120,16 +124,16 @@ bad_highlights=Code("x",highlight_lines=["1"])  # expect reportArgumentType
 bad_fence=Markdown("```",code_block=lambda _,__: view(1))  # expect reportArgumentType
 view(1).is_passive=True  # expect reportAttributeAccessIssue
 
-from tubame import Themed
+from tubame.core import Themed
 bad_theme_content = Themed(lambda _: Button("a","A",on_press=1))  # expect reportArgumentType
 bad_variant = Button("a","A",on_press=1,variant="primary")  # expect reportArgumentType
 bad_symbols = Theme(symbols="ascii")  # expect reportArgumentType
 
-from tubame import LazyVStack,request_scroll
+from tubame.core import LazyVStack, request_scroll
 bad_passive_rows=LazyVStack(10,content=lambda i:Button("a","ok",on_press=i))  # expect reportArgumentType
 bad_motion=request_scroll("sample",by="bottom")  # expect reportArgumentType
 
-from tubame import Scope
+from tubame.core import Scope
 def wrong_scope_inputs(scope: Scope[int, str], source: Subscription[str], cmd: Command[str]) -> None:
     scope.subscriptions([source])  # expect reportArgumentType
     scope.lift("text")  # expect reportArgumentType
@@ -143,8 +147,8 @@ def wrong_pilot_inputs(pilot: Pilot[int, str]) -> None:
     pilot.press(Mouse(0, 0))  # expect reportArgumentType
     pilot.state = app.start()  # expect reportAttributeAccessIssue
 
-from tubame import MouseButton, FullScreen, Inline, FlexibleText
-from tubame.layout import Stack, Tracks
+from tubame.core import MouseButton, FullScreen, Inline, FlexibleText
+from tubame.core.layout import Stack, Tracks
 bad_mode = Inline(4)  # expect reportCallIssue
 bad_full = FullScreen(True)  # expect reportCallIssue
 bad_flags = Key("a", True)  # expect reportCallIssue
@@ -156,3 +160,10 @@ bad_width = FlexibleText(label_runs, 4)  # expect reportCallIssue reportUnknownV
 bad_appearance = Style(Color.red)  # expect reportCallIssue
 bad_stack = Stack("x", 2)  # expect reportCallIssue
 bad_grid = Tracks(3)  # expect reportCallIssue
+
+from tubame.builtin.layout import Split
+from tubame.builtin.shortcuts import Binding, Keymap
+bad_binding = Binding[int]("x", "close", "wrong")  # expect reportArgumentType
+bad_split = Split("diagonal")  # expect reportArgumentType
+def wrong_keys(keys: Keymap[int]) -> View[str]:
+    return keys.bind(Text("body"))  # expect reportReturnType

@@ -1,4 +1,4 @@
-from tubame import Key, KeyCode
+from tubame.core import Key, KeyCode
 from tubame.testing import Pilot
 
 from gallery.trip import Trip, app

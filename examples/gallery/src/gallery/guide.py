@@ -3,7 +3,7 @@
 from collections.abc import Callable
 from dataclasses import dataclass
 
-from tubame import View
+from tubame.core import View
 
 from . import pages
 from .pages import Event, Sample
@@ -100,9 +100,9 @@ GUIDES: dict[Callable[[Sample], View[Event]], Guide] = {
     pages.workflows: Guide(
         "How do you build an app?",
         "Open a small app to try validation, dialogs or background search. Return here when done.",
-        "Open a demo. Esc backs out.",
-        "Each button emits a Demo value.",
-        ("Button", "Grid", "Panel"),
+        "Checklist: a adds a task.",
+        "Ctrl+G: Core-only editor",
+        ("EditableText", "Pressable", "Group"),
         ("tasks",),
     ),
 }

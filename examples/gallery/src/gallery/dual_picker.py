@@ -5,26 +5,24 @@ import asyncio
 from dataclasses import dataclass, replace
 from enum import Enum, auto
 
-from tubame import (
+from tubame.builtin.effects import every
+from tubame.builtin.layout import Grid, VStack
+from tubame.builtin.widgets import Panel, TextField
+from tubame.core import (
     App,
     Command,
     Done,
     FullScreen,
-    Grid,
     Inline,
     Key,
     KeyCode,
     Palette,
-    Panel,
     Scope,
     Subscription,
     Text,
-    TextField,
     Transition,
     View,
-    VStack,
     cancel,
-    every,
     none,
     request_focus,
     task,

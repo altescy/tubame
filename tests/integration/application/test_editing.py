@@ -5,9 +5,10 @@ from typing import Never
 
 import pytest
 
-from tubame import (
+from tubame.builtin.layout import VStack
+from tubame.builtin.widgets import Button, TextArea, TextField
+from tubame.core import (
     App,
-    Button,
     Color,
     ColorDepth,
     ControlState,
@@ -24,11 +25,8 @@ from tubame import (
     Step,
     Style,
     Text,
-    TextArea,
-    TextField,
     Theme,
     View,
-    VStack,
     none,
 )
 
@@ -285,3 +283,45 @@ def test_soft_wrap_caret_follows_wide_glyph_and_monochrome_keeps_marker() -> Non
     mono = replace(app, color_depth=ColorDepth.MONO)
     marked = ongoing(mono.key(mono.start(), Key(KeyCode.HOME)))
     assert "_ab日x" in marked.lines(Size(12, 4))[0]
+
+
+def test_core_editor_prefix_and_standard_field_share_pointer_offsets() -> None:
+    from tubame.core import EditableText
+
+    def view(value: str) -> View[str]:
+        return VStack(
+            EditableText("bare", value, on_change=str),
+            EditableText("custom", value, on_change=str, label=lambda state: "名: " if state.focused else "    "),
+            TextField("standard", value, on_change=str),
+        )
+
+    app = App[str, str](initial="abc", view=view, update=lambda _, s: (s, none()))
+    size = Size(20, 3)
+    for index, (name, prefix, offset) in enumerate((("bare", "", 0), ("custom", "名: ", 4), ("standard", "› ", 2))):
+        state = app.start().focused(name)
+        assert state.lines(size)[index].startswith(prefix + "abc_")
+        assert bool(state.cells(size)[index][offset].style.underline) == (name == "standard")
+        clicked = ongoing(app.mouse(state, Mouse(offset + 1, index), size=size))
+        assert clicked.cursor == 1
+        assert ongoing(app.key(clicked, "X")).model == "aXbc"
+
+    with pytest.raises(ValueError, match="single-line"):
+        app.snapshot("bad\nvalue")
+    bad = EditableText("invalid", "", label=lambda _: "two\nlines", on_change=str)
+    with pytest.raises(ValueError, match="single-line"):
+        App[str, str](initial="", view=lambda _: bad, update=lambda _, v: Done(v)).start().lines(size)
+
+
+def test_paste_replaces_selected_draft_and_refreshes_markdown_preview() -> None:
+    from tubame.builtin.content import Markdown
+
+    app = App[str, str](
+        initial="Old text",
+        view=lambda s: VStack(TextArea("draft", s, on_change=str, height=4), Markdown(s)),
+        update=lambda _, v: (v, none()),
+    )
+    selected = ongoing(app.key(app.start(), Key("a", ctrl=True)))
+    draft = "# Ready\n- [x] Done\n```py\npass\n```"
+    state = ongoing(app.paste(selected, draft))
+    assert state.model == draft
+    assert [line.rstrip() for line in state.lines(Size(60, 12))][-3:] == ["Ready", "[x] Done", "pass"]

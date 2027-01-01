@@ -5,42 +5,36 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Never
 
-from tubame import (
+from tubame.builtin.content import Sparkline
+from tubame.builtin.layout import HStack, VStack
+from tubame.builtin.shortcuts import ShortcutBar
+from tubame.builtin.widgets import Badge, Button, ButtonVariant, Choice, Panel, ProgressBar, Tabs
+from tubame.core import (
     App,
-    Badge,
-    Button,
-    ButtonVariant,
     Child,
-    Choice,
     Done,
     FullScreen,
     Group,
-    HStack,
     Inline,
     KeyCode,
     Palette,
-    Panel,
     Plan,
-    ProgressBar,
     Proposal,
     Scope,
     Spacer,
-    Sparkline,
     Subscription,
-    Tabs,
     Text,
     Theme,
     Transition,
     View,
-    VStack,
     request_focus,
 )
-from tubame.layout import Stack, Tracks
+from tubame.core.layout import Stack, Tracks
 
 from . import dashboard as disk
 from . import log_watch as logs
 from . import monitor as host
-from .ui import heading, shortcuts
+from .ui import heading
 
 PAGES = ("Host", "Storage", "Logs")
 
@@ -163,7 +157,7 @@ def overview(m: host.Model) -> View[host.Msg]:
             Button("speed", "Change interval", on_press=host.Action.SPEED),
             gap=2,
         ),
-        shortcuts(("Space", "resume" if m.paused else "pause"), ("s", "speed"), ("q", "quit")),
+        ShortcutBar(("Space", "resume" if m.paused else "pause"), ("s", "speed"), ("q", "quit")),
     )
 
 
